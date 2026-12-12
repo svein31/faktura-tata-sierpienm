@@ -70,12 +70,15 @@ export async function checkFinancialHttp({ api, db, owner, other, contractorId, 
       originalInvoiceNumber: 'FORGED', originalIssueDate: '1900-01-01', correctionReason: 'Zwrot / zmiana ceny <&>' };
     for (const [suffix, lines, net, vat, gross] of [
       ['NEGATIVE', [{ ...base.lines[0], quantity: -0.25 }], -25, -5.75, -30.75],
-      ['MIXED', [{ ...base.lines[0], quantity: -1 }, { ...base.lines[0], id: 'changed-price', quantity: 1, netPrice: 80, vatRate: '8' }], -20, -16.6, -36.6],
+      // The first return leaves 0.75 units. Reprice the remaining quantity, not the original unit.
+      ['MIXED', [{ ...base.lines[0], quantity: -0.75 }, { ...base.lines[0], id: 'changed-price', quantity: 0.75, netPrice: 80, vatRate: '8' }], -15, -12.45, -27.45],
     ]) {
       const correction = await create({ ...correctionBase, number: `${marker}/${suffix}`, lines });
       assert.equal(correction.totalNet, net); assert.equal(correction.totalVat, vat); assert.equal(correction.totalGross, gross);
       assert.equal(correction.originalInvoiceNumber, issued.number); assert.equal(correction.originalIssueDate, issued.issueDate);
-      assert.deepEqual(correction.originalLines, issued.lines, 'Authoritative original is frozen separately from correction delta rows');
+      const before = suffix === 'NEGATIVE' ? issued.lines : [{ ...issued.lines[0], quantity: 0.75 }];
+      assert.deepEqual(correction.originalLines, before, 'Each correction freezes the state after earlier issued deltas');
+      assert.deepEqual((await db.invoice.findUniqueOrThrow({ where: { id: issued.id } })).lines, issued.lines, 'Original lines are immutable');
     }
     assert.equal((await api('POST', '/api/invoices', { ...correctionBase, number: `${marker}/FOREIGN`, originalInvoiceId: privateForeign.id, lines: [{ ...base.lines[0], quantity: -1 }] }, owner.cookie)).res.status, 404);
     assert.equal((await api('POST', '/api/invoices', { ...correctionBase, number: `${marker}/BAD-REASON`, correctionReason: '', lines: [{ ...base.lines[0], quantity: -1 }] }, owner.cookie)).res.status, 400);
