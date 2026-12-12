@@ -8,7 +8,7 @@ Zapis MongoDB jest wymagany do potwierdzenia sukcesu. Klucz użytkownik + UUID z
 
 Powiadomienia trafiają na prywatną skrzynkę wskazaną przez operatora. Można ją nadpisać `OPS_ALERT_EMAIL` / `SUPPORT_EMAIL` na serwerze. Dostawca to istniejący Resend lub SMTP. E-mail zawiera tylko numer i kategorię, bez treści zgłoszenia. Przerwane wysyłki po zajęciu zadania są po 15 minutach oznaczane do sprawdzenia. Wysyłka o niepewnym wyniku pozostaje `verify_needed` i nie jest automatycznie ponawiana. Należy sprawdzić ją u dostawcy.
 
-Chroniony panel `/help/reports` jest dostępny wyłącznie dla zalogowanego, zweryfikowanego konta o adresie `SUPPORT_OPERATOR_EMAIL` (domyślnie skrzynka operatora wskazana do powiadomień). Role właściciela firm innych klientów nie dają tego dostępu. Opis pozostaje w aplikacji, nie trafia na prywatną skrzynkę. API odczytu panelu również sprawdza tę samą regułę i nie ujawnia identyfikatorów kont.
+Chroniony panel `/help/reports` wymaga zalogowania i potwierdzonego adresu. Dostęp ma konto wskazane przez `SUPPORT_OPERATOR_EMAIL` (domyślnie adres powiadomień) oraz dodatkowy operator z aktualnym wpisem w `_supportOperators` zgodnym z identyfikatorem i adresem konta. Role właściciela firm innych klientów nie dają tego dostępu. Opis pozostaje w aplikacji, nie trafia na prywatną skrzynkę. API odczytu panelu również sprawdza tę samą regułę i nie ujawnia identyfikatorów kont.
 
 Alternatywny odczyt przez operatora (osobny użytkownik MongoDB z uprawnieniami tylko do odczytu, połączenie w menedżerze sekretów):
 
@@ -18,6 +18,21 @@ node scripts/ops/product-report.mjs NUMER-ZGLOSZENIA
 ```
 
 Wymagane `PRODUCT_REPORT_DATABASE_URL`; skrypt celowo nie dziedziczy `DATABASE_URL`. Pierwsza komenda pokazuje metadane, druga prywatny opis. Nie umieszczaj wyniku drugiej w repozytorium ani publicznych logach. Dodatkowe rekordy mają TTL: zgłoszenia 90 dni, incydenty 30 dni, blokady powiadomień 7 dni. Odczyty filtrują wygasłe rekordy również przed sprzątaniem TTL.
+
+## Jednorazowe przyznanie Pro i dostępu do zgłoszeń
+
+Wykonuje operator z uprawnieniami do właściwej bazy MongoDB po wdrożeniu tej wersji aplikacji. Dane połączenia pobiera proces z prywatnego `DATABASE_URL`. Nie umieszczaj ich w kodzie, parametrach polecenia, plikach z wynikami ani wiadomościach. Sprawdź środowisko, nazwę bazy oraz tożsamość docelowego użytkownika. Pierwsze polecenie sprawdza istniejące konto, drugie zapisuje nadanie.
+
+```sh
+node scripts/ops/grant-complimentary-pro.mjs --database=NAZWA --support-operator operator@example.invalid
+node scripts/ops/grant-complimentary-pro.mjs --database=NAZWA --support-operator operator@example.invalid --apply
+```
+
+Dla pojedynczego adresu wymagane jest potwierdzenie e-maila. Skrypt odmawia nadpisania powiązań Stripe lub innego aktywnego planu. `--support-operator` działa dla jednego użytkownika. Bez tej opcji można przyznać Pro bez panelu. Dotychczasowy tryb dwóch adresów dla samego Pro pozostaje dostępny.
+
+Zapis w transakcji włącza bezpłatny Pro bez terminu końcowego i dodaje operatora. Nie zmienia uprawnień do firm ani adresów powiadomień. Po wykonaniu sprawdź stan Pro w ustawieniach konta i otwórz `/help/reports` jako operator. Odczyt zwykłym kontem bez uprawnień powinien być zablokowany.
+
+Aby cofnąć dodatkowy dostęp, usuń z `_supportOperators` wyłącznie wpis wskazanego użytkownika po sprawdzeniu jego `_id` i adresu. Zmiana adresu również unieważnia dopasowanie. Jeśli adres jest jednocześnie skonfigurowany jako główny operator, trzeba osobno zmienić konfigurację. Odebranie roli pozostawia plan Pro. Historię nadań planu przechowuje `_complimentaryProGrants`.
 
 ## Błędy przeglądarki
 
