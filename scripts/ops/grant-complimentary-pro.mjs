@@ -2,12 +2,15 @@ import { MongoClient, ObjectId } from 'mongodb';
 import { fileURLToPath } from 'node:url';
 
 /** One-time, idempotent operator action. Never creates a Stripe customer or payment. */
-export async function grantComplimentaryPro(db, emails, { apply = false } = {}) {
-  if (emails.length !== 2 || new Set(emails).size !== 2 || emails.some(email => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
-    throw new Error('Podaj dokładnie dwa różne adresy e-mail.');
+export async function grantComplimentaryPro(db, emails, { apply = false, supportOperator = false } = {}) {
+  if (![1, 2].includes(emails.length) || (supportOperator && emails.length !== 1) || new Set(emails).size !== emails.length || emails.some(email => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    throw new Error('Podaj jeden adres operatora lub maksymalnie dwa różne adresy dla Pro.');
   }
-  const users = await db.collection('User').find({ email: { $in: emails } }, { projection: { _id: 1, email: 1 } }).toArray();
-  if (users.length !== 2) throw new Error('Nie znaleziono obu kont. Nie zmieniono żadnego planu.');
+  const users = await db.collection('User').find({ email: { $in: emails } }, { projection: { _id: 1, email: 1, emailVerifiedAt: 1 } }).toArray();
+  if (users.length !== emails.length || users.some(user => !emails.includes(user.email))) throw new Error('Nie znaleziono wszystkich kont. Nie zmieniono żadnego planu.');
+  if (emails.length === 1 && !(users[0].emailVerifiedAt instanceof Date)) {
+    throw new Error('Najpierw potwierdź adres e-mail konta.');
+  }
   const subscriptions = await db.collection('Subscription').find({ userId: { $in: users.map(user => user._id) } }).toArray();
   if (subscriptions.some(sub => sub.stripeCustomerId || sub.stripeSubscriptionId || sub.stripePriceId)) {
     throw new Error('Jedno z kont jest połączone ze Stripe. Nie zmieniono żadnego planu; rozliczenie wymaga osobnej decyzji.');
@@ -15,7 +18,12 @@ export async function grantComplimentaryPro(db, emails, { apply = false } = {}) 
   if (subscriptions.some(sub => sub.status === 'active' && sub.accessSource !== 'complimentary')) {
     throw new Error('Jedno z kont ma już aktywny plan z innego źródła. Nie zmieniono żadnego planu.');
   }
-  const result = users.map(user => ({ email: user.email, status: subscriptions.find(sub => String(sub.userId) === String(user._id))?.accessSource === 'complimentary' ? 'już przyznany' : 'do przyznania' }));
+  const isComplimentary = sub => sub?.accessSource === 'complimentary' && sub.status === 'active' &&
+    ['yearly', 'monthly'].includes(sub.plan) && !sub.currentPeriodEnd && !sub.cancelAtPeriodEnd;
+  const result = users.map(user => {
+    const sub = subscriptions.find(s => String(s.userId) === String(user._id));
+    return { email: user.email, supportOperator, status: isComplimentary(sub) ? 'już przyznany' : 'do przyznania' };
+  });
   if (!apply) return result;
 
   const session = db.client.startSession();
@@ -28,8 +36,20 @@ export async function grantComplimentaryPro(db, emails, { apply = false } = {}) 
       }
       const now = new Date();
       for (const user of users) {
+        if (emails.length === 1) {
+          // Write fence binds the grant to the verified account even during an email change.
+          const check = await db.collection('User').updateOne(
+            { _id: user._id, email: user.email, emailVerifiedAt: user.emailVerifiedAt },
+            { $set: { updatedAt: now } }, { session });
+          if (check.matchedCount !== 1) throw new Error('Konto zmieniło się. Przerwano operację.');
+          if (supportOperator) {
+            await db.collection('_supportOperators').updateOne(
+              { _id: user._id, email: user.email },
+              { $setOnInsert: { grantedAt: now, source: 'operator-script' } }, { upsert: true, session });
+          }
+        }
         const existing = current.find(sub => String(sub.userId) === String(user._id));
-        if (existing?.accessSource === 'complimentary' && existing.status === 'active') continue;
+        if (isComplimentary(existing)) continue;
         if (existing) {
           await db.collection('Subscription').updateOne({ _id: existing._id, userId: user._id }, { $set: {
             plan: 'yearly', status: 'active', currentPeriodEnd: null, cancelAtPeriodEnd: false,
@@ -47,12 +67,14 @@ export async function grantComplimentaryPro(db, emails, { apply = false } = {}) 
       }
     });
   } finally { await session.endSession(); }
-  return result;
+  return result.map(item => ({ ...item, status: 'aktywny' }));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const apply = args.includes('--apply');
+  const supportOperator = args.includes('--support-operator');
+  if (args.some(arg => arg.startsWith('--') && !['--apply','--support-operator'].includes(arg) && !arg.startsWith('--database='))) throw new Error('Nieznana opcja.');
   const expectedDb = args.find(arg => arg.startsWith('--database='))?.slice('--database='.length);
   const emails = args.filter(arg => !arg.startsWith('--')).map(email => email.trim().toLowerCase());
   if (!process.env.DATABASE_URL?.startsWith('mongodb')) throw new Error('Brak DATABASE_URL w środowisku operatora.');
@@ -63,7 +85,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (!expectedDb || db.databaseName !== expectedDb || ['admin', 'local', 'config'].includes(expectedDb)) {
       throw new Error('Podaj --database=NAZWA zgodną z bazą w DATABASE_URL.');
     }
-    const result = await grantComplimentaryPro(db, emails, { apply });
+    const result = await grantComplimentaryPro(db, emails, { apply, supportOperator });
     console.log(JSON.stringify({ applied: apply, accounts: result }));
   } finally { await client.close(); }
 }
