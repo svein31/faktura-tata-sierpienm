@@ -2,7 +2,7 @@
 
 Polska aplikacja do faktur, KSeF i organizacji pracy firmy. Stack: Next.js 15 (App Router), React 19, TypeScript, Prisma 6 i MongoDB. Interfejs obejmuje panel zalogowanego użytkownika, publiczne strony informacyjne, poradniki i narzędzia.
 
-> Stan opisany na podstawie kodu gałęzi `main` z 24 września 2026 r. Funkcja obecna w repozytorium nie musi być skonfigurowana ani sprawdzona na produkcji. Nie traktuj samego schematu bazy jako dowodu, że działa odpowiednia integracja.
+> Przegląd bazowy pochodzi z 24 września 2026 r. Opis VAT i JPK zaktualizowano 12 grudnia 2026 r. Funkcja obecna w repozytorium nie musi być skonfigurowana ani sprawdzona na produkcji. Nie traktuj samego schematu bazy jako dowodu, że działa odpowiednia integracja.
 
 ## Funkcje dostępne w aplikacji
 
@@ -68,7 +68,7 @@ Unikalne indeksy chronią m.in. e-mail użytkownika, członkostwo firmy, numer N
 - **KSeF:** FA(3), sesje, kolejka, status/UPO i przygotowanie offline wymagają danych firmy, uprawnień MF, właściwego środowiska i próby pełnego przepływu na MF test. Podpis offline wymaga osobno skonfigurowanego certyfikatu i klucza. Niepewnych wysyłek nie należy wysyłać ponownie bez uzgodnienia.
 - **GUS, MF, VIES, NBP:** rzeczywiste wyniki zależą od kluczy, dostępności i aktualności usług; błąd pobierania nie potwierdza statusu kontrahenta.
 - **E-mail i OCR:** wysyłka wymaga SMTP/Resend; automatyzacje wymagają crona; OCR.space działa dopiero po dostarczeniu klucza, a wynik podlega kontroli człowieka.
-- **JPK:** JPK_FA(4) i **część ewidencyjna** JPK_V7M(3) tylko dla wspieranych przypadków. Plik VAT nie zawiera deklaracji, nie jest podpisywany ani składany do MF. Zakres i wymagane uzgodnienia z księgową: [docs/JPK.md](docs/JPK.md).
+- **VAT i JPK** — zakładka [Rozlicz VAT](docs/JPK.md) przygotowuje XML JPK_V7M(3) lub JPK_V7K(3) dla prostych transakcji krajowych, z deklaracją odpowiednio do okresu. Pozostałe eksporty obejmują JPK_FA(4) i pomocniczą ewidencję V7M. Podpis, wysyłka do MF oraz UPO są poza tym modułem.
 - **Płatności:** kod Stripe Checkout, portalu i webhooków jest obecny; potwierdź na wdrożeniu zakup, odnowienie, nieudaną płatność i anulowanie.
 
 ## Uruchomienie i testy
