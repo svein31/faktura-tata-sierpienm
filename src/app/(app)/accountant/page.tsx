@@ -309,13 +309,7 @@ export default function AccountantPage() {
 
       {/* Generator Jednolitego Pliku Kontrolnego JPK */}
       <div style={{ marginBottom: "1.5rem" }}>
-        <JpkExportCard
-          currentMonth={currentMonth}
-          invoices={invoices}
-          expenses={expenses}
-          company={company}
-          contractors={contractors}
-        />
+        <JpkExportCard currentMonth={currentMonth} />
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "1.5rem", marginBottom: "1.5rem" }}>
