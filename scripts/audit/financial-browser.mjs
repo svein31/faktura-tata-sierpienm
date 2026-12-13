@@ -103,7 +103,7 @@ export async function auditFinancialBrowser(browser, { base, db, outputPath } = 
     await page.getByRole('spinbutton', { name: 'Cena netto pozycji 1', exact: true }).fill('1.005');
     await expect(page.locator('.invoice-paper')).toContainText('10,10');
     await expect(page.locator('.invoice-paper')).toContainText('12,42');
-    const rounded = await submit(page.getByRole('button', { name: 'Szkic', exact: true }).first(), '/api/invoices');
+    const rounded = await submit(page.getByRole('button', { name: 'Zapisz szkic', exact: true }).first(), '/api/invoices');
     assert.equal(rounded.invoice.totalNet, 10.1); assert.equal(rounded.invoice.totalGross, 12.42); assert.equal(rounded.invoice.lines[0].netPrice, 1.01);
     await expect(page).toHaveURL(/\/invoices$/); await waitForRenderedLayout(page);
     await navigate(`/invoices/${rounded.invoice.id}`); await refresh();
@@ -113,7 +113,7 @@ export async function auditFinancialBrowser(browser, { base, db, outputPath } = 
     await page.getByRole('textbox', { name: 'Nazwa pozycji 1', exact: true }).fill('Zero nie jest sprzedażą');
     await page.getByRole('spinbutton', { name: 'Ilość pozycji 1', exact: true }).fill('0');
     const beforeZero = writeResponses.length;
-    await page.getByRole('button', { name: 'Szkic', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Zapisz szkic', exact: true }).first().click();
     await expect(page.getByText('Dodaj co najmniej jedną pozycję z nazwą i ilością.').first()).toBeVisible();
     assert.equal(writeResponses.length, beforeZero);
     checks.push('Ordinary zero quantity stays an explicit validation error and never reaches invoice POST');
@@ -249,7 +249,7 @@ export async function auditFinancialBrowser(browser, { base, db, outputPath } = 
     await expect(page.getByText('Symulowana awaria kursów NBP', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('TABLE_USD', { exact: true })).toHaveCount(0);
     const beforeNbpError = writeResponses.length;
-    await page.getByRole('button', { name: 'Szkic', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Zapisz szkic', exact: true }).first().click();
     await expect(page.getByText('Pobierz oficjalny kurs waluty z NBP dla tego dokumentu.').first()).toBeVisible();
     assert.equal(writeResponses.length, beforeNbpError);
     checks.push('NBP outage clears stale rate, shows an error and blocks save without a financial write');
