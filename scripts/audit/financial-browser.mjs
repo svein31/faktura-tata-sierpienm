@@ -119,8 +119,19 @@ export async function auditFinancialBrowser(browser, { base, db, outputPath } = 
     checks.push('Ordinary zero quantity stays an explicit validation error and never reaches invoice POST');
     // Leave an edit in the store, then use history back: the correction action must
     // reset that identity instead of PUT-ing the original as a new correction.
-    await navigate(`/invoices/${original.id}`); await page.getByRole('button', { name: 'Edytuj', exact: true }).click();
-    await expect(page).toHaveURL(/invoices\/new$/); await page.goBack();
+    const detailUrl = new URL(`/invoices/${original.id}`, base).href;
+    await navigate(detailUrl);
+    const originalHeading = page.getByRole('heading', { name: original.number, exact: true });
+    await expect(originalHeading).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Wystaw korektę', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Edytuj', exact: true }).click();
+    await expect(page).toHaveURL(/invoices\/new$/);
+    // Wait for the edit view to mount before traversing the Next.js history entry.
+    await expect(page.getByLabel('Numer faktury', { exact: true })).toHaveValue(original.number);
+    await waitForRenderedLayout(page);
+    await page.goBack();
+    await expect(page).toHaveURL(detailUrl);
+    await expect(originalHeading).toBeVisible();
     await page.getByRole('button', { name: 'Wystaw korektę', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`correctionFrom=${original.id}`));
     await expect(page.getByRole('spinbutton', { name: 'Ilość pozycji 1', exact: true })).toHaveValue('1');
