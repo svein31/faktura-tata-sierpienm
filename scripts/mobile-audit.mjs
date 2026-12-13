@@ -228,7 +228,7 @@ export async function auditMobileExperience(base, storageState, fixture) {
       await context.route('**/api/data**',holdBootstrap);
       try {
         page=await navigate(page,'/settings/companies',{waitUntil:'domcontentloaded'}); activeTarget=page;
-        await expect(page.locator('main [aria-busy="true"]')).toBeVisible();
+        await expect(page.locator('main [role="status"][aria-busy="true"][aria-label="Ładowanie danych"]')).toBeVisible();
         await audit(page,'data loading on slow connection');
       } finally {releaseBootstrap();}
       await expect(page.locator('main h1').first()).toBeVisible();
