@@ -332,7 +332,7 @@ export async function auditMobileExperience(base, storageState, fixture) {
       await audit(page,'populated invoice creator');
       const [saved]=await Promise.all([
         page.waitForResponse(response=>response.url().endsWith('/api/invoices') && response.request().method()==='POST'),
-        page.getByRole('button',{name:'Szkic',exact:true}).tap(),
+        page.getByRole('button',{name:'Zapisz szkic',exact:true}).tap(),
       ]);
       const body=await saved.json();assert.ok(saved.ok(),JSON.stringify(body));
       await expect(page).toHaveURL(/invoices$/);
