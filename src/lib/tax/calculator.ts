@@ -105,6 +105,11 @@ export interface TaxCalculationInput {
 
   /** Zapłacone składki zdrowotne narastająco od początku roku. */
   healthPaidYtd?: number;
+  /** Zapłacone składki społeczne właściciela, bez FP/FS. */
+  socialPaidYtd?: number;
+  deferSmallAdvance?: boolean;
+  /** Bieżąca miesięczna podstawa ryczałtu po odliczeniach. */
+  ryczaltMonthlyBase?: number;
 
   /** Kwota VAT do zapłaty za okres (P_51 z JPK_V7). */
   vatDue?: number;
@@ -343,6 +348,7 @@ function computeSocial(input: TaxCalculationInput, params: TaxYearParams, base: 
  * nie mają wtedy zastosowania.
  */
 function resolveHealthMinBase(year: number, month: number, merged: TaxYearParams): number {
+  if (month === 1 && year === 2025) return 4242;
   if (month === 1) return getYearParams(year - 1).healthMinBaseFromFebruary;
   return merged.healthMinBaseFromFebruary;
 }
@@ -372,7 +378,7 @@ function computeHealth(
   if (input.taxationForm === "ryczalt") {
     // art. 81 ust. 2e ustawy o świadczeniach — 3 progi przychodu narastająco
     // liczone od początku ROKU KALENDARZOWEGO.
-    const revenue = Math.max(0, input.revenueYtd);
+    const revenue = Math.max(0, round2(input.revenueYtd - Math.max(0, input.socialPaidYtd ?? 0)));
     const { lowerRevenue, upperRevenue, lowerFactor, middleFactor, upperFactor } =
       HEALTH_RYCZALT_THRESHOLDS;
 
@@ -626,23 +632,12 @@ export function calculateTaxes(input: TaxCalculationInput): TaxCalculationResult
   const zusTotal = sumMoney([social.total, health.amount]);
 
   // ── Odliczenia składkowe narastająco ────────────────────────────────────
-  /**
-   * Liczba miesięcy, w których składki były faktycznie należne — z wyłączeniem
-   * miesiąca wakacji składkowych, jeżeli już upłynął.
-   */
-  const holidayAlreadyPassed =
-    holidayMonth !== null && holidayMonth >= 1 && holidayMonth <= month && socialBase > 0;
-  const contributionMonths = Math.max(0, month - (holidayAlreadyPassed ? 1 : 0));
-
-  /**
-   * Do odliczenia od dochodu (art. 26 ust. 1 pkt 2 updof) kwalifikują się tylko
-   * składki na ubezpieczenia społeczne. Składka na FP/FS nie jest odliczana
-   * od dochodu — stanowi wyłącznie koszt uzyskania przychodu (art. 22 ust. 1 updof).
-   */
-  const socialInsuranceYtd = round2(nominalSocial.insuranceTotal * contributionMonths);
+  // Należność za miesiąc nie stanowi dowodu zapłaty. FP/FS rozliczamy w kosztach.
+  const socialInsuranceYtd = round2(Math.max(0, input.socialPaidYtd ?? 0));
   const healthPaidYtd = round2(Math.max(0, input.healthPaidYtd ?? 0));
 
-  const lossCarryForward = round2(Math.max(0, input.lossCarryForward));
+  const available = Math.max(0, input.taxationForm === "ryczalt" ? revenueYtd : incomeYtd);
+  const lossCarryForward = round2(Math.min(available, Math.max(0, input.lossCarryForward)));
   const paidAdvancesYtd = round2(Math.max(0, input.paidAdvancesYtd));
 
   let pitBase = 0;
@@ -657,24 +652,24 @@ export function calculateTaxes(input: TaxCalculationInput): TaxCalculationResult
 
     // art. 11 ust. 1 ustawy o ryczałcie — składki społeczne odliczane od przychodu
     // (ryczałt nie zna kosztów uzyskania przychodu, więc odliczenie jest zawsze bezpośrednie).
-    socialDeductedYtd = socialInsuranceYtd;
+    socialDeductedYtd = Math.min(socialInsuranceYtd, round2(available - lossCarryForward));
     // art. 11 ust. 1a ustawy o ryczałcie — 50 % zapłaconych składek zdrowotnych, bez limitu
-    healthDeductedYtd = round2(healthPaidYtd * RYCZALT_HEALTH_DEDUCTION_SHARE);
+    healthDeductedYtd = round2(Math.min(available - lossCarryForward - socialDeductedYtd, healthPaidYtd * RYCZALT_HEALTH_DEDUCTION_SHARE));
 
-    const rawBase = revenueYtd - socialDeductedYtd - healthDeductedYtd;
+    const rawBase = revenueYtd - lossCarryForward - socialDeductedYtd - healthDeductedYtd;
     pitBase = roundToZloty(clampZero(rawBase));
 
     steps.push({
       label: "Podstawa ryczałtu narastająco",
       formula:
-        `${revenueYtd.toFixed(2)} zł (przychód) − ${socialDeductedYtd.toFixed(2)} zł (składki społeczne) ` +
+        `${revenueYtd.toFixed(2)} zł (przychód) − ${lossCarryForward.toFixed(2)} zł (strata) − ${socialDeductedYtd.toFixed(2)} zł (składki społeczne) ` +
         `− ${healthDeductedYtd.toFixed(2)} zł (50 % składki zdrowotnej)`,
       value: pitBase,
       legalBasis: "art. 11 ust. 1 i 1a ustawy o zryczałtowanym podatku dochodowym",
     });
 
     const surchargeEnabled = input.ryczaltSurchargeEnabled === true;
-    pitTaxYtd = roundToZloty(ryczaltTax(pitBase, rate, surchargeEnabled));
+    pitTaxYtd = surchargeEnabled ? roundToZloty(ryczaltTax(pitBase, rate, true)) : roundToZloty(pitBase * rate / 100);
     pitRateApplied =
       surchargeEnabled && pitBase > RYCZALT_SURCHARGE_THRESHOLD ? RYCZALT_SURCHARGE_RATE : rate;
 
@@ -688,12 +683,12 @@ export function calculateTaxes(input: TaxCalculationInput): TaxCalculationResult
     });
   } else {
     // ── Skala podatkowa / podatek liniowy ────────────────────────────────
-    socialDeductedYtd = input.socialInCosts ? 0 : socialInsuranceYtd;
+    socialDeductedYtd = input.socialInCosts ? 0 : Math.min(socialInsuranceYtd, round2(available - lossCarryForward));
 
     if (input.taxationForm === "liniowy") {
       // art. 30c ust. 2 pkt 2 updof — składka zdrowotna odliczana od dochodu
       // (albo ujmowana w KUP) do rocznego limitu.
-      healthDeductedYtd = round2(Math.min(healthPaidYtd, params.linearHealthDeductionLimit));
+      healthDeductedYtd = round2(Math.min(healthPaidYtd, params.linearHealthDeductionLimit, available - lossCarryForward - socialDeductedYtd));
       if (healthPaidYtd > params.linearHealthDeductionLimit) {
         notes.push(
           `Odliczenie składki zdrowotnej ograniczono do rocznego limitu ` +
@@ -755,20 +750,24 @@ export function calculateTaxes(input: TaxCalculationInput): TaxCalculationResult
   }
 
   // ── Zaliczka na PIT ─────────────────────────────────────────────────────
-  const pitAdvance = round2(clampZero(pitTaxYtd - paidAdvancesYtd));
-  const pitDeferred = pitAdvance > 0 && pitAdvance <= PIT_ADVANCE_DEFERRAL_THRESHOLD;
+  const monthlyFlat = input.taxationForm === "ryczalt" && input.ryczaltMonthlyBase != null;
+  const monthlyBase = roundToZloty(clampZero(input.ryczaltMonthlyBase ?? 0));
+  const pitAdvance = monthlyFlat
+    ? roundToZloty(monthlyBase * pitRateApplied / 100)
+    : round2(clampZero(pitTaxYtd - paidAdvancesYtd));
+  const pitDeferred = input.taxationForm !== "ryczalt" && input.deferSmallAdvance === true && pitAdvance > 0 && pitAdvance <= PIT_ADVANCE_DEFERRAL_THRESHOLD;
   const pitAdvanceRounded = pitDeferred ? 0 : roundToZloty(pitAdvance);
 
   steps.push({
-    label: "Zaliczka za okres",
-    formula: `${pitTaxYtd.toFixed(2)} zł (podatek narastająco) − ${paidAdvancesYtd.toFixed(2)} zł (zaliczki wpłacone)`,
+    label: monthlyFlat ? "Ryczałt za miesiąc" : "Zaliczka za okres",
+    formula: monthlyFlat ? String(monthlyBase) + " zł × " + pitRateApplied + " %" : `${pitTaxYtd.toFixed(2)} zł (podatek narastająco) − ${paidAdvancesYtd.toFixed(2)} zł (zaliczki wpłacone)`,
     value: pitAdvance,
-    legalBasis: "art. 44 ust. 3 updof",
+    legalBasis: monthlyFlat ? "art. 21 ustawy o ryczałcie" : "art. 44 ust. 3 updof",
   });
 
   if (pitDeferred) {
     notes.push(
-      `Zaliczki nie wpłaca się — podatek należny od dochodu od początku roku pomniejszony o wpłacone ` +
+      `Wybrano odroczenie wpłaty — podatek należny od dochodu od początku roku pomniejszony o wpłacone ` +
         `zaliczki (${pitAdvance.toFixed(2)} zł) nie przekroczył 1 000,00 zł ` +
         `(art. 44 ust. 15–16 updof). Obowiązek powstanie w miesiącu przekroczenia progu.`
     );
@@ -792,7 +791,7 @@ export function calculateTaxes(input: TaxCalculationInput): TaxCalculationResult
   if (vatDue > 0) {
     steps.push({
       label: "VAT do zapłaty za okres",
-      formula: "pozycja P_51 deklaracji JPK_V7",
+      formula: "Orientacyjne saldo VAT bez przeniesień i zwrotów",
       value: vatDue,
       legalBasis: "art. 103 ust. 1 ustawy o VAT",
     });
