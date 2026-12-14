@@ -2,13 +2,31 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Crown, Landmark, Plus, RefreshCw, TrendingUp } from "lucide-react";
-import { useOverview, type OverviewSeed } from "@/lib/use-overview";
+import {
+  ArrowRight,
+  CalendarDays,
+  Crown,
+  Landmark,
+  Plus,
+  RefreshCw,
+  TrendingUp,
+  FileText,
+  ScanLine,
+  Calculator,
+  FolderOpen,
+  CheckCircle2,
+  ChevronRight,
+  Clock3,
+  CircleAlert,
+  ListChecks,
+  Receipt,
+} from "lucide-react";
+import { useOverview, type Overview, type OverviewSeed } from "@/lib/use-overview";
 import { useAppStore } from "@/lib/store";
-import { formatMoney } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { DeferredRevenueChart } from "@/components/dashboard/deferred-revenue-chart";
 import { OnboardingBanner } from "@/components/ui/onboarding-banner";
-import { PageHeader } from "@/components/page-header";
+import { onboardingReadiness } from "@/components/onboarding/progress";
 import { Button } from "@/components/ui/button";
 import { LoadingReveal } from "@/components/ui/loading-reveal";
 import { DashboardSkeleton } from "@/components/dashboard/dashboard-skeleton";
@@ -17,75 +35,426 @@ const money = (amount: number, currency: string) => formatMoney(amount, currency
 
 export default function DashboardClient({ initialOverview }: { initialOverview?: OverviewSeed }) {
   const { data, error, companyId, reload } = useOverview(6, initialOverview);
-  const ksef = useAppStore(s => s.ksef);
+  const company = useAppStore((s) => s.company);
+  const ksef = useAppStore((s) => s.ksef);
+  const { companyReady, savedDocument, canCreate } = onboardingReadiness(company, ksef, data?.onboardingDocument);
+  const canExport = company?.currentUserRole === "owner" || !!company?.currentUserPermissions?.canExport;
   const [showUpgrade, setShowUpgrade] = React.useState(false);
   React.useEffect(() => {
     const controller = new AbortController();
     fetch("/api/subscription", { cache: "no-store", signal: controller.signal })
-      .then(async response => response.ok ? response.json() : null)
-      .then(result => {
-        if (!controller.signal.aborted) setShowUpgrade(result?.subscription?.isPro === false && result?.quota?.tier === "free");
+      .then(async (response) => (response.ok ? response.json() : null))
+      .then((result) => {
+        if (!controller.signal.aborted)
+          setShowUpgrade(result?.subscription?.isPro === false && result?.quota?.tier === "free");
       })
-      .catch(() => { if (!controller.signal.aborted) setShowUpgrade(false); });
+      .catch(() => {
+        if (!controller.signal.aborted) setShowUpgrade(false);
+      });
     return () => controller.abort();
   }, []);
   const [selectedCurrency, setSelectedCurrency] = React.useState("PLN");
   const [gateway, setGateway] = React.useState<"idle" | "loading" | "ok" | "error">("idle");
-  React.useEffect(() => { setSelectedCurrency("PLN"); setGateway("idle"); }, [companyId]);
+  React.useEffect(() => {
+    setSelectedCurrency("PLN");
+    setGateway("idle");
+  }, [companyId]);
   const currency = data?.currencies.includes(selectedCurrency) ? selectedCurrency : data?.currencies[0] || "PLN";
-  const current = data?.currentMonth.find(v => v.currency === currency);
-  const previous = data?.previousMonth.find(v => v.currency === currency);
+  const current = data?.currentMonth.find((v) => v.currency === currency);
+  const previous = data?.previousMonth.find((v) => v.currency === currency);
   const comparison = previous?.gross ? ((current?.gross || 0) / previous.gross - 1) * 100 : null;
   const checkGateway = async () => {
     if (!companyId) return;
     setGateway("loading");
     try {
       const response = await fetch("/api/ksef/test-connection", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ companyId, environment: ksef?.environment || "demo", gatewayOnly: true }),
         signal: AbortSignal.timeout(30000),
       });
       const result = await response.json();
       setGateway(response.ok && result.ok ? "ok" : "error");
-    } catch { setGateway("error"); }
+    } catch {
+      setGateway("error");
+    }
   };
 
-  return <div className="space-y-6">
-    <PageHeader title="Przegląd" description="Dokumenty, potwierdzenia i płatności wymagające działania" actions={<>
-        {/* Reserve the link's natural width before the subscription arrives. */}
-        <Link prefetch={false}
+  const showGuide = !companyReady || !savedDocument;
+  const queueProblems =
+    data?.ksefQueue.filter((t) => t.status === "failed" || t.status === "verify_needed").length ?? 0;
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight lg:text-[28px]">Przegląd</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            prefetch={false}
+            href="/calendar"
+            aria-label="Terminarz"
+            title="Terminarz"
+            className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border/70 bg-card px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+          >
+            <CalendarDays aria-hidden="true" className="size-4" />
+            <span className="hidden sm:inline">Terminarz</span>
+          </Link>
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={reload}
+            aria-label="Odśwież przegląd"
+            className="min-h-10 min-w-10"
+          >
+            <RefreshCw aria-hidden="true" className="size-4" />
+          </Button>
+          {canCreate && (
+            <Link
+              prefetch={false}
+              href="/invoices/new"
+              onClick={() => useAppStore.getState().setDraft(null, true)}
+              className="hidden md:inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
+            >
+              <Plus aria-hidden="true" className="size-4" /> Nowa faktura
+            </Link>
+          )}
+        </div>
+      </div>
+      {data && showGuide && <OnboardingBanner key={companyId} savedDocument={savedDocument} />}
+      {!companyId && <p className="rounded-xl border p-4 text-sm">Wybierz firmę, aby zobaczyć podsumowanie.</p>}
+      {error && (
+        <div role="alert" className="rounded-xl border border-destructive/30 p-4 text-sm">
+          {error}{" "}
+          <button onClick={reload} className="ml-2 text-primary underline">
+            Spróbuj ponownie
+          </button>
+        </div>
+      )}
+      <LoadingReveal
+        key={companyId || "none"}
+        loading={Boolean(companyId && !data && !error)}
+        fallback={<DashboardSkeleton />}
+      >
+        {data && (
+          <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+            <QuickLinks canExport={canExport} canCreate={canCreate} />
+            <div className="min-w-0 space-y-4 xl:col-start-2 xl:row-start-2">
+              <Tasks data={data} />
+              <details className="surface-card">
+                <summary className="cursor-pointer rounded-xl px-5 py-4 text-base font-semibold transition-colors hover:bg-muted/30 sm:px-6">
+                  Ostatnie dokumenty
+                </summary>
+                <div className="divide-y divide-border/50 border-t border-border/60">
+                  {data.recent.map((inv) => (
+                    <Link
+                      prefetch={false}
+                      key={inv.id}
+                      href={`/invoices/${inv.id}`}
+                      className="flex flex-wrap justify-between gap-x-4 gap-y-1 px-5 py-3 text-sm transition-colors hover:bg-muted/40 sm:px-6"
+                    >
+                      <span className="min-w-0 [overflow-wrap:anywhere] font-medium">{inv.number}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere] tabular-nums text-muted-foreground">
+                        {money(inv.gross || 0, inv.currency)}
+                      </span>
+                    </Link>
+                  ))}
+                  {data.recent.length === 0 && (
+                    <p className="px-5 py-5 text-sm text-muted-foreground sm:px-6">Brak dokumentów.</p>
+                  )}
+                </div>
+              </details>
+              <section aria-label="Stan KSeF" data-tone="office" className="surface-card space-y-3 p-4 sm:px-5">
+                <div className="flex items-center gap-3">
+                  <Landmark aria-hidden="true" size={20} className="shrink-0 text-finance-office" />
+                  <div>
+                    <h2 className="font-semibold">
+                      KSeF ·{" "}
+                      {ksef?.environment === "production"
+                        ? "Produkcja"
+                        : ksef?.environment === "test"
+                          ? "Test"
+                          : "Demo"}
+                    </h2>
+                    <p className={queueProblems ? "text-sm text-finance-warning" : "text-sm text-muted-foreground"}>
+                      {!data.ksefQueue.length
+                        ? "Brak widocznych zadań"
+                        : `Do sprawdzenia wśród ostatnich 20 zadań: ${queueProblems}`}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+                  <span
+                    role="status"
+                    className={`text-[13px] ${gateway === "ok" ? "text-finance-income" : gateway === "error" ? "text-destructive" : "text-muted-foreground"}`}
+                  >
+                    {gateway === "ok"
+                      ? "Bramka dostępna"
+                      : gateway === "error"
+                        ? "Błąd bramki"
+                        : gateway === "loading"
+                          ? "Sprawdzam połączenie…"
+                          : "Nie sprawdzono połączenia"}
+                  </span>
+                  <Button variant="outline" size="sm" onClick={checkGateway} disabled={gateway === "loading"}>
+                    {gateway === "loading" ? "Sprawdzam…" : "Sprawdź"}
+                  </Button>
+                </div>
+                <Link
+                  prefetch={false}
+                  href="/ksef"
+                  className="inline-flex min-h-10 items-center gap-2 text-[13px] font-medium text-primary hover:underline"
+                >
+                  Stan i komunikaty <ArrowRight aria-hidden="true" className="size-4" />
+                </Link>
+              </section>
+            </div>
+            <section
+              aria-label="Przychody"
+              data-tone="income"
+              className="surface-card min-w-0 self-start p-4 sm:p-6 xl:col-start-1 xl:row-start-2"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+                    <TrendingUp aria-hidden="true" className="size-4 text-muted-foreground" />
+                    <h2 className="font-medium">Przychód brutto · ten miesiąc</h2>
+                  </div>
+                  <p className="mt-3 [overflow-wrap:anywhere] text-3xl font-semibold tracking-tight tabular-nums text-foreground">
+                    {money(current?.gross || 0, currency)}
+                  </p>
+                  <p className="mt-1 text-[13px] tabular-nums text-muted-foreground">
+                    Netto {money(current?.net || 0, currency)} · Liczba faktur: {current?.count || 0}
+                  </p>
+                  {comparison !== null && (
+                    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                      {comparison >= 0 ? "+" : ""}
+                      {comparison.toFixed(1)}% względem poprzedniego miesiąca
+                    </p>
+                  )}
+                </div>
+                <div
+                  role="group"
+                  className="flex max-w-full flex-wrap gap-1 rounded-xl border border-border/60 bg-muted/30 p-1"
+                  aria-label="Waluta"
+                >
+                  {data.currencies.map((c) => (
+                    <button
+                      key={c}
+                      onClick={() => setSelectedCurrency(c)}
+                      aria-pressed={currency === c}
+                      className={`min-h-8 rounded-lg px-2.5 text-xs font-medium transition-colors ${currency === c ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <DeferredRevenueChart months={data.months} currency={currency} />
+              <Link
+                prefetch={false}
+                href="/analytics"
+                className="mt-3 inline-flex min-h-9 items-center gap-2 text-[13px] font-medium text-primary transition-colors hover:text-foreground"
+              >
+                Analityka <ArrowRight aria-hidden="true" className="size-3.5" />
+              </Link>
+            </section>
+            {!showGuide && (
+              <div className="col-span-full empty:hidden">
+                <OnboardingBanner key={companyId} savedDocument={savedDocument} />
+              </div>
+            )}
+          </div>
+        )}
+      </LoadingReveal>
+      <div className="flex justify-end">
+        <Link
+          prefetch={false}
           href="/settings/account?tab=billing"
           aria-hidden={!showUpgrade || undefined}
           tabIndex={showUpgrade ? undefined : -1}
           inert={!showUpgrade || undefined}
-          className={`inline-flex min-h-10 items-center gap-2 rounded-md border border-border bg-card px-3 text-[13px] font-medium text-foreground transition-colors duration-150 hover:bg-muted ${!showUpgrade ? "invisible" : ""}`}
+          className={`inline-flex min-h-10 items-center gap-2 rounded-md px-2 text-[13px] font-medium text-muted-foreground transition-colors duration-150 hover:bg-muted ${!showUpgrade ? "invisible" : ""}`}
         >
           <Crown aria-hidden="true" className="size-4 text-muted-foreground" />
           <span className="relative">Kup Pro</span>
         </Link>
-        <Link prefetch={false} href="/calendar" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border/70 bg-card px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"><CalendarDays aria-hidden="true" className="size-4" />Terminarz</Link>
-        <Button variant="outline" size="icon" onClick={reload} aria-label="Odśwież przegląd" className="min-h-10 min-w-10"><RefreshCw aria-hidden="true" className="size-4" /></Button>
-        <Link prefetch={false} href="/invoices/new" onClick={() => useAppStore.getState().setDraft(null, true)} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"><Plus aria-hidden="true" className="size-4" /> Nowa faktura</Link>
-    </>} />
-    {data && <OnboardingBanner savedDocument={data.onboardingDocument ?? null} />}
-    {!companyId && <p className="rounded-xl border p-4 text-sm">Wybierz firmę, aby zobaczyć podsumowanie.</p>}
-    {error && <div role="alert" className="rounded-xl border border-destructive/30 p-4 text-sm">{error} <button onClick={reload} className="ml-2 text-primary underline">Spróbuj ponownie</button></div>}
-    <LoadingReveal key={companyId || "none"} loading={Boolean(companyId && !data && !error)} fallback={<DashboardSkeleton />}>
-    {data && <div className="space-y-6">
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
-        <section aria-label="Przychody" data-tone="income" className="surface-card min-w-0 p-5 sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><div className="flex items-center gap-2 text-[13px] text-muted-foreground"><TrendingUp aria-hidden="true" className="size-4 text-muted-foreground" /><h2 className="font-medium">Przychód brutto · bieżący miesiąc</h2></div><p className="mt-3 break-words text-3xl font-semibold tracking-tight tabular-nums text-foreground">{money(current?.gross || 0, currency)}</p>{comparison !== null && <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{comparison >= 0 ? "+" : ""}{comparison.toFixed(1)}% względem poprzedniego miesiąca</p>}</div><div role="group" className="flex max-w-full flex-wrap gap-1 rounded-xl border border-border/60 bg-muted/30 p-1" aria-label="Waluta">{data.currencies.map(c => <button key={c} onClick={() => setSelectedCurrency(c)} aria-pressed={currency === c} className={`min-h-8 rounded-lg px-2.5 text-xs font-medium transition-colors ${currency === c ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>{c}</button>)}</div></div>
-          <DeferredRevenueChart months={data.months} currency={currency} /><Link prefetch={false} href="/analytics" className="mt-3 inline-flex min-h-9 items-center gap-2 text-[13px] font-medium text-primary transition-colors hover:text-foreground">Analityka <ArrowRight aria-hidden="true" className="size-3.5" /></Link>
-        </section>
-        <section aria-label="Stan KSeF" data-tone="office" className="surface-card p-5 sm:p-6"><div className="flex items-center justify-between gap-3"><div><h2 className="text-base font-semibold">KSeF</h2><span className="mt-1 block text-xs text-muted-foreground">{ksef?.environment === "production" ? "Produkcja" : ksef?.environment === "test" ? "Test" : "Demo"}</span></div><span className="finance-icon"><Landmark aria-hidden="true" className="size-[18px]" /></span></div><p className="mt-5 text-3xl font-semibold tabular-nums text-finance-office">{data.ksefQueue.filter(t => t.status === "failed" || t.status === "verify_needed").length}</p><p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">zadań do sprawdzenia w ostatnich 20</p><div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-4"><span role="status" className={`text-xs ${gateway === "ok" ? "text-finance-income" : gateway === "error" ? "text-destructive" : "text-muted-foreground"}`}>{gateway === "ok" ? "Bramka dostępna" : gateway === "error" ? "Błąd bramki" : "Bramka nie sprawdzona"}</span><Button variant="subtle" size="sm" onClick={checkGateway} disabled={gateway === "loading"}>{gateway === "loading" ? "Sprawdzam…" : "Sprawdź"}</Button></div><Link prefetch={false} href="/ksef" className="mt-4 inline-flex min-h-9 items-center gap-2 text-[13px] font-medium text-primary transition-colors hover:text-foreground">Stan i komunikaty <ArrowRight aria-hidden="true" className="size-3.5" /></Link></section>
       </div>
-      <section aria-label="Sprawy wymagające działania" className="surface-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-5 py-4 sm:px-6"><h2 className="flex items-center gap-2.5 text-base font-semibold">Do załatwienia <span className="rounded-full border border-primary/15 bg-primary/10 px-2.5 py-0.5 text-xs tabular-nums text-primary">{data.actionTotal}</span></h2><span className="text-xs text-muted-foreground">{data.actionTotal > 8 ? "8 najpilniejszych" : "Bieżące zadania"}</span></div>
-        {data.actions.length ? <div className="divide-y divide-border/50">{data.actions.map(action => <Link prefetch={false} key={action.id} href={action.href} className="group flex min-h-16 items-center gap-4 px-5 py-3 transition-colors hover:bg-muted/40 sm:px-6"><span className="hidden w-28 shrink-0 text-xs font-medium text-muted-foreground sm:block">{action.kind}</span><span className="min-w-0 flex-1 space-y-1 break-words text-sm"><span className="block text-xs text-muted-foreground sm:hidden">{action.kind}</span><span className="block font-medium leading-relaxed">{action.label}</span><span className="block text-[13px] leading-relaxed text-muted-foreground">{action.detail}</span></span><ArrowRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" /></Link>)}</div> : <p className="px-5 py-6 text-sm text-muted-foreground sm:px-6">Brak pilnych spraw dla tej firmy.</p>}
-        <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-border/60 px-5 py-4 text-xs text-muted-foreground sm:px-6"><Link prefetch={false} href="/finances" className="py-1 transition-colors hover:text-primary">Niedopasowane wpłaty: {data.counts.unmatched}</Link><Link prefetch={false} href="/ksef" className="py-1 transition-colors hover:text-primary">Brak UPO: {data.counts.missingUpo}</Link><Link prefetch={false} href="/cost-reviews" className="py-1 transition-colors hover:text-primary">Akceptacje: {data.counts.reviews}</Link><Link prefetch={false} href="/accountant" className="py-1 transition-colors hover:text-primary">Zadania: {data.counts.tasks}</Link><Link prefetch={false} href="/invoices" className="py-1 transition-colors hover:text-primary">Po terminie: {data.counts.overdue}</Link><Link prefetch={false} href="/ksef" className="py-1 transition-colors hover:text-primary">KSeF: {data.counts.rejected + data.counts.uncertain}</Link></div>
-      </section>
-      <details className="surface-card"><summary className="cursor-pointer rounded-xl px-5 py-4 text-base font-semibold transition-colors hover:bg-muted/30 sm:px-6">Ostatnie dokumenty</summary><div className="divide-y divide-border/50 border-t border-border/60">{data.recent.map(inv => <Link prefetch={false} key={inv.id} href={`/invoices/${inv.id}`} className="flex flex-wrap justify-between gap-x-4 gap-y-1 px-5 py-3 text-sm transition-colors hover:bg-muted/40 sm:px-6"><span className="min-w-0 break-words font-medium">{inv.number}</span><span className="tabular-nums text-muted-foreground">{money(inv.gross || 0, inv.currency)}</span></Link>)}{data.recent.length === 0 && <p className="px-5 py-5 text-sm text-muted-foreground sm:px-6">Brak dokumentów.</p>}</div></details>
-    </div>}
-    </LoadingReveal>
-  </div>;
+    </div>
+  );
+}
+
+function QuickLinks({ canExport, canCreate }: { canExport: boolean; canCreate: boolean }) {
+  const links = [
+    {
+      href: "/invoices",
+      title: "Faktury",
+      hint: "Sprzedaż i zakupy",
+      icon: FileText,
+      color: "bg-primary/10 text-primary",
+    },
+    {
+      href: "/expenses",
+      title: "Koszty",
+      hint: "Lista wydatków",
+      icon: Receipt,
+      color: "bg-success/10 text-finance-income",
+    },
+    ...(canCreate || canExport
+      ? [
+          {
+            href: "/documents",
+            title: "Skaner OCR",
+            hint: "Zdjęcia i pliki PDF",
+            icon: ScanLine,
+            color: "bg-info/10 text-finance-office",
+          },
+        ]
+      : []),
+    {
+      href: "/finances",
+      title: "Bank i wpłaty",
+      hint: "Rozlicz przelewy",
+      icon: Landmark,
+      color: "bg-primary/10 text-primary",
+    },
+    ...(canExport
+      ? [
+          {
+            href: "/tax-estimate",
+            title: "PIT, ZUS i CIT",
+            hint: "Prognoza obciążeń",
+            icon: Calculator,
+            color: "bg-warning/10 text-finance-warning",
+          },
+          {
+            href: "/accountant",
+            title: "Dla księgowej",
+            hint: "Zamknięcie i eksport",
+            icon: FolderOpen,
+            color: "bg-primary/10 text-primary",
+          },
+        ]
+      : []),
+  ];
+  return (
+    <nav
+      aria-label="Skróty na pulpicie"
+      className={`surface-card col-span-full grid grid-cols-2 gap-1 p-1.5 ${canExport ? "sm:grid-cols-3 xl:grid-cols-6" : "sm:grid-cols-[repeat(auto-fit,minmax(135px,1fr))]"}`}
+    >
+      {links.map(({ href, title, hint, icon: Icon, color }) => (
+        <Link
+          key={href}
+          href={href}
+          prefetch={false}
+          className="group flex min-h-12 min-w-0 items-center gap-2 rounded-lg px-2 py-2 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:p-3 xl:flex-col xl:items-start"
+        >
+          <span className={`grid size-8 shrink-0 place-items-center rounded-lg sm:size-9 ${color}`}>
+            <Icon size={18} aria-hidden="true" />
+          </span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            <span className="block text-[13px] font-semibold group-hover:text-primary sm:text-sm">{title}</span>
+            <span className="mt-0.5 hidden text-xs text-muted-foreground sm:block">{hint}</span>
+          </span>
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+function Tasks({ data }: { data: Overview }) {
+  const { counts, actions, actionTotal } = data;
+  const [expanded, setExpanded] = React.useState(false);
+  const shown = expanded ? actions : actions.slice(0, 3);
+  const categories = [
+    ["Po terminie", counts.overdue, "/invoices"],
+    ["Szkice", counts.drafts, "/invoices"],
+    ["Niedopasowane wpłaty", counts.unmatched, "/finances"],
+    ["Koszty do akceptacji", counts.reviews, "/cost-reviews"],
+    ["Zadania księgowe", counts.tasks, "/accountant"],
+    ["KSeF do sprawdzenia", counts.rejected + counts.uncertain, "/ksef"],
+    ["Brak UPO", counts.missingUpo, "/ksef"],
+    ["Dokumenty offline", counts.offline, "/ksef"],
+  ] as const;
+  return (
+    <section aria-label="Sprawy wymagające działania" className="surface-card min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-4 sm:px-5">
+        <h2 className="flex items-center gap-2 text-base font-semibold">
+          Do załatwienia{" "}
+          <span className="rounded-md bg-primary/10 px-2 py-0.5 text-sm tabular-nums text-primary">{actionTotal}</span>
+        </h2>
+        {actionTotal > shown.length && (
+          <span className="text-xs text-muted-foreground">
+            Widoczne: {shown.length} z {actionTotal}
+          </span>
+        )}
+      </div>
+      {actions.length ? (
+        <ul className="divide-y">
+          {shown.map((action) => {
+            const overdue = action.kind === "Po terminie";
+            const Icon = action.priority === 0 ? CircleAlert : overdue ? Clock3 : ListChecks;
+            return (
+              <li key={action.id}>
+                <Link
+                  href={action.href}
+                  prefetch={false}
+                  className="group flex items-start gap-3 px-4 py-3.5 hover:bg-muted/50 sm:px-5"
+                >
+                  <Icon
+                    aria-hidden="true"
+                    className={`mt-0.5 size-[18px] shrink-0 ${action.priority === 0 ? "text-destructive" : overdue ? "text-finance-warning" : "text-primary"}`}
+                  />
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    <span className="block text-sm font-semibold">{action.label}</span>
+                    <span className="mt-1 block text-[13px] leading-5 text-muted-foreground">
+                      <span className={overdue ? "text-finance-warning" : ""}>{action.kind}</span> ·{" "}
+                      {overdue && /^Termin: \d{4}-\d{2}-\d{2}$/.test(action.detail)
+                        ? formatDate(action.detail.slice(8))
+                        : action.detail}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    className="size-4 shrink-0 self-center text-muted-foreground group-hover:text-primary"
+                    aria-hidden="true"
+                  />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="flex items-center gap-3 p-5 text-sm text-muted-foreground">
+          <CheckCircle2 className="shrink-0 text-finance-income" size={18} aria-hidden="true" />
+          Brak pilnych spraw dla tej firmy.
+        </p>
+      )}
+      {actions.length > 3 && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((old) => !old)}
+          className="flex min-h-11 w-full items-center border-t px-4 text-left text-[13px] font-medium text-primary hover:bg-muted/50 sm:px-5"
+        >
+          {expanded ? "Zwiń listę" : `Pokaż więcej (+${actions.length - 3})`}
+        </button>
+      )}
+      <details className="border-t">
+        <summary className="cursor-pointer rounded-lg px-4 py-3.5 text-[13px] font-medium text-primary hover:bg-muted/50 sm:px-5">
+          Wszystkie kategorie
+        </summary>
+        <div className="px-3 pb-3">
+          {categories.map(([label, count, href]) => (
+            <Link
+              key={label}
+              prefetch={false}
+              href={href}
+              className="flex min-h-10 items-center justify-between gap-3 rounded-lg px-2 text-sm hover:bg-muted"
+            >
+              <span>{label}</span>
+              <span className="font-semibold tabular-nums">{count}</span>
+            </Link>
+          ))}
+        </div>
+      </details>
+    </section>
+  );
 }
