@@ -26,6 +26,11 @@ async function buildFixture() {
       "@": join(root, "src"),
     } },
     module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: [{ loader: join(directory, "typescript-browser-loader.cjs") }] }] },
+    // useCatalogSearch imports the store by a relative path. Keep the real
+    // hook, but use the same synthetic company as the rest of the fixture.
+    plugins: [new compiled.webpack.NormalModuleReplacementPlugin(/^\.\/store$/, resource => {
+      if (resource.context === join(root, "src/lib")) resource.request = join(directory, "ui-fixture-store.ts");
+    })],
     optimization: { minimize: false },
   });
   try {
@@ -44,7 +49,20 @@ export async function auditUiPrimitives(browser, { outputPath } = {}) {
   const fixture = await fixturePromise;
   const server = createServer(async (request, response) => {
     response.setHeader("Cache-Control", "no-store");
-    if (request.url === "/favicon.ico") { response.statusCode = 204; response.end(); }
+    if (request.method === "GET" && request.url?.startsWith("/api/catalog/search?")) {
+      const params = new URLSearchParams(request.url.split("?")[1]);
+      if (params.get("companyId") !== "synthetic-company") {
+        response.writeHead(400, { "Content-Type": "application/json" });
+        response.end(JSON.stringify({ error: "Unexpected fixture company" }));
+        return;
+      }
+      const search = (params.get("search") || "").trim().toLowerCase();
+      const contact = { id: "test-contractor", name: "Żółć — testowy kontrahent", nip: "1234567890", email: "synthetic@example.invalid" };
+      const contractors = [contact].filter(c => c.name.toLowerCase().includes(search) || c.nip.includes(search));
+      response.setHeader("Content-Type", "application/json");
+      response.end(JSON.stringify({ contractors, products: [], contractorCursor: null, productCursor: null }));
+    }
+    else if (request.url === "/favicon.ico") { response.statusCode = 204; response.end(); }
     else if (request.url === "/fixture.js") { response.setHeader("Content-Type", "application/javascript"); response.end(fixture.js); }
     else if (/^\/[a-zA-Z0-9_.-]+\.js$/.test(request.url || "")) {
       try {
@@ -187,10 +205,13 @@ export async function auditUiPrimitives(browser, { outputPath } = {}) {
       await page.locator("#open-command").click();
       const command = page.getByRole("dialog", { name: "Wyszukiwanie i polecenia", exact: true }); await command.waitFor();
       const search = command.getByRole("textbox", { name: "Szukaj faktur, kontrahentów i poleceń", exact: true });
+      const contact = command.getByRole("button", { name: "Żółć — testowy kontrahent", exact: true });
+      await contact.waitFor();
+      assert.equal(await command.getByRole("alert").count(), 0, "Catalog must load before testing the filter order");
       await search.focus(); await page.keyboard.press("Tab");
       assert.equal(await command.getByRole("button", { name: "Wszystko", exact: true }).evaluate(element => element === document.activeElement), true);
       await search.fill("nothing-synthetic-match-9876"); await page.keyboard.press("ArrowUp"); await page.keyboard.press("ArrowDown");
-      await search.fill(""); await command.getByRole("button", { name: "Żółć — testowy kontrahent", exact: true }).waitFor();
+      await search.fill(""); await contact.waitFor();
       await page.keyboard.press("Escape"); await command.waitFor({ state: "detached" }); await focused("#open-command");
     });
     await check("command palette: hover keeps the copy target at the same position", async () => {

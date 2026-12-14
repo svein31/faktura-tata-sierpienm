@@ -286,6 +286,7 @@ export function getYearParams(year: number): TaxYearParams {
  * poprzedniego, dlatego dla `month === 1` bierzemy parametr z roku `year - 1`.
  */
 export function healthMinBaseForPeriod(year: number, month: number): number {
+  if (year === 2025 && month === 1) return 4242;
   const contributionYear = month === 1 ? year - 1 : year;
   return getYearParams(contributionYear).healthMinBaseFromFebruary;
 }

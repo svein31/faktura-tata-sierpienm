@@ -103,7 +103,7 @@ export async function auditFinancialBrowser(browser, { base, db, outputPath } = 
     await page.getByRole('spinbutton', { name: 'Cena netto pozycji 1', exact: true }).fill('1.005');
     await expect(page.locator('.invoice-paper')).toContainText('10,10');
     await expect(page.locator('.invoice-paper')).toContainText('12,42');
-    const rounded = await submit(page.getByRole('button', { name: 'Szkic', exact: true }).first(), '/api/invoices');
+    const rounded = await submit(page.getByRole('button', { name: 'Zapisz szkic', exact: true }).first(), '/api/invoices');
     assert.equal(rounded.invoice.totalNet, 10.1); assert.equal(rounded.invoice.totalGross, 12.42); assert.equal(rounded.invoice.lines[0].netPrice, 1.01);
     await expect(page).toHaveURL(/\/invoices$/); await waitForRenderedLayout(page);
     await navigate(`/invoices/${rounded.invoice.id}`); await refresh();
@@ -113,14 +113,25 @@ export async function auditFinancialBrowser(browser, { base, db, outputPath } = 
     await page.getByRole('textbox', { name: 'Nazwa pozycji 1', exact: true }).fill('Zero nie jest sprzedażą');
     await page.getByRole('spinbutton', { name: 'Ilość pozycji 1', exact: true }).fill('0');
     const beforeZero = writeResponses.length;
-    await page.getByRole('button', { name: 'Szkic', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Zapisz szkic', exact: true }).first().click();
     await expect(page.getByText('Dodaj co najmniej jedną pozycję z nazwą i ilością.').first()).toBeVisible();
     assert.equal(writeResponses.length, beforeZero);
     checks.push('Ordinary zero quantity stays an explicit validation error and never reaches invoice POST');
     // Leave an edit in the store, then use history back: the correction action must
     // reset that identity instead of PUT-ing the original as a new correction.
-    await navigate(`/invoices/${original.id}`); await page.getByRole('button', { name: 'Edytuj', exact: true }).click();
-    await expect(page).toHaveURL(/invoices\/new$/); await page.goBack();
+    const detailUrl = new URL(`/invoices/${original.id}`, base).href;
+    await navigate(detailUrl);
+    const originalHeading = page.getByRole('heading', { name: original.number, exact: true });
+    await expect(originalHeading).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Wystaw korektę', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Edytuj', exact: true }).click();
+    await expect(page).toHaveURL(/invoices\/new$/);
+    // Wait for the edit view to mount before traversing the Next.js history entry.
+    await expect(page.getByLabel('Numer faktury', { exact: true })).toHaveValue(original.number);
+    await waitForRenderedLayout(page);
+    await page.goBack();
+    await expect(page).toHaveURL(detailUrl);
+    await expect(originalHeading).toBeVisible();
     await page.getByRole('button', { name: 'Wystaw korektę', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`correctionFrom=${original.id}`));
     await expect(page.getByRole('spinbutton', { name: 'Ilość pozycji 1', exact: true })).toHaveValue('1');
@@ -249,7 +260,7 @@ export async function auditFinancialBrowser(browser, { base, db, outputPath } = 
     await expect(page.getByText('Symulowana awaria kursów NBP', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('TABLE_USD', { exact: true })).toHaveCount(0);
     const beforeNbpError = writeResponses.length;
-    await page.getByRole('button', { name: 'Szkic', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Zapisz szkic', exact: true }).first().click();
     await expect(page.getByText('Pobierz oficjalny kurs waluty z NBP dla tego dokumentu.').first()).toBeVisible();
     assert.equal(writeResponses.length, beforeNbpError);
     checks.push('NBP outage clears stale rate, shows an error and blocks save without a financial write');

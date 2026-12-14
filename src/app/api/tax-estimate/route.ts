@@ -1,52 +1,244 @@
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { ApiError, handleApiError, json } from "@/lib/api";
-import { objectId } from "@/lib/company-scope";
+import { catalogWhere, objectId } from "@/lib/company-scope";
 import { requireCompanyAccess } from "@/lib/permissions";
 import { isAccountingInvoice } from "@/lib/accountant-summary";
-import { calculateTaxes } from "@/lib/tax/calculator";
-import { round2, roundToZloty } from "@/lib/tax/money";
+import { type DocumentInput, makeLedger, nbpLookup } from "@/lib/tax/ledger";
+import { defaults, rates, statement, type Book, type Scenario } from "@/lib/tax/statement";
+import { publicRates } from "@/lib/tax/zus-public";
+import { round2 } from "@/lib/tax/money";
+import { getYearParams } from "@/lib/tax/constants";
+
 export const runtime = "nodejs";
+
 export async function GET(req: Request) {
   try {
-    const user = await getSessionUser(); if (!user) throw new ApiError(401, "Nieautoryzowany.");
-    const q = new URL(req.url).searchParams, companyId = q.get("companyId"), period = q.get("month") || new Date().toISOString().slice(0, 7);
-    if (!objectId(companyId) || !/^(2025|2026)-(0[1-9]|1[0-2])$/.test(period)) throw new ApiError(400, "Wybierz firmę i okres 2025–2026.");
-    const access = await requireCompanyAccess(user.id, companyId); if (!access.ok) throw new ApiError(access.status, access.error);
+    const user = await getSessionUser();
+    if (!user) throw new ApiError(401, "Nieautoryzowany.");
+    const q = new URL(req.url).searchParams,
+      companyId = q.get("companyId"),
+      period = q.get("month") || new Date().toISOString().slice(0, 7);
+    if (!objectId(companyId) || !/^(2025|2026)-(0[1-9]|1[0-2])$/.test(period))
+      throw new ApiError(400, "Wybierz firmę i okres 2025–2026.");
+    const access = await requireCompanyAccess(user.id, companyId, "canExport");
+    if (!access.ok) throw new ApiError(access.status, access.error);
+    const company = access.membership.company;
     const mode = q.get("mode") || "skala";
     if (!["skala", "liniowy", "ryczalt", "cit"].includes(mode)) throw new ApiError(400, "Wybierz formę opodatkowania.");
-    const value = (key: string, fallback = 0) => { const v = q.get(key), n = v === null || v === "" ? fallback : Number(v); if (!Number.isFinite(n) || n < 0 || n > 1e10) throw new ApiError(400, "Nieprawidłowa kwota: " + key); return n; };
-    const year = Number(period.slice(0, 4)), month = Number(period.slice(5, 7));
-    const [records, costs] = await Promise.all([
-      prisma.invoice.findMany({ where: { sellerCompanyId: companyId, issueDate: { gte: year + "-01-01", lt: period + "-32" } }, take: 5001 }),
-      prisma.expense.findMany({ where: { companyId, issueDate: { gte: year + "-01-01", lt: period + "-32" } }, take: 5001 }),
+    const value = (key: string, fallback = 0) => {
+      const v = q.get(key),
+        n = v === null || v === "" ? fallback : Number(v);
+      if (!Number.isFinite(n) || n < 0 || n > 1e10) throw new ApiError(400, "Nieprawidłowa kwota: " + key);
+      return round2(n);
+    };
+    const year = Number(period.slice(0, 4)),
+      month = Number(period.slice(5, 7));
+    const scheme = q.get("zus") || "full";
+    if (
+      !["full", "preferential", "ulga_na_start", "maly_zus_plus", "none"].includes(scheme) ||
+      !rates.includes(value("ryczaltRate", 8.5)) ||
+      ![9, 19].includes(value("citRate", 19))
+    )
+      throw new ApiError(400, "Sprawdź stawkę i wariant składek.");
+    const dates = { gte: year + "-01-01", lt: period + "-32" };
+    const amounts = {
+      id: true,
+      number: true,
+      issueDate: true,
+      currency: true,
+      totalNet: true,
+      totalVat: true,
+      totalGross: true,
+      vatRegisterPeriod: true,
+      costReviewId: true,
+    } as const;
+    const [records, costs, scans] = await Promise.all([
+      prisma.invoice.findMany({
+        where: { sellerCompanyId: companyId, OR: [{ issueDate: dates }, { type: "sale", saleDate: dates }] },
+        take: 5001,
+        select: {
+          ...amounts,
+          type: true,
+          saleDate: true,
+          status: true,
+          documentStatus: true,
+          issuedAt: true,
+          isProforma: true,
+          approvalStatus: true,
+          contractorId: true,
+          nip: true,
+          ksefNumber: true,
+          ksef: true,
+          documentKind: true,
+          isCorrection: true,
+          totalVatPln: true,
+          exchangeRate: true,
+        },
+      }),
+      prisma.expense.findMany({
+        where: { companyId, issueDate: dates },
+        take: 5001,
+        select: {
+          ...amounts,
+          contractorName: true,
+          contractorNip: true,
+          nip: true,
+          workflowStatus: true,
+          scanId: true,
+          ksefRefNumber: true,
+          isKsefSource: true,
+          isFixedAsset: true,
+          isImport: true,
+          vatDeductible: true,
+          vatDeductiblePercent: true,
+        },
+      }),
+      prisma.expenseScan.count({ where: { companyId, status: { notIn: ["converted", "rejected"] } } }),
     ]);
-    if (records.length > 5000 || costs.length > 5000) throw new ApiError(413, "Przekroczono limit prognozy 5000 dokumentów.");
-    const posted = records.filter(isAccountingInvoice), purchases = posted.filter(i => i.type === "purchase"), refs = new Set(purchases.map(i => i.ksefNumber).filter(Boolean));
-    const invoices = posted.filter(i => i.type === "sale" && (i.currency === "PLN" || i.exchangeRate && i.exchangeRate > 0));
-    const purchaseRows = purchases.filter(i => i.currency === "PLN" || i.exchangeRate && i.exchangeRate > 0);
-    const expenses = costs.filter(e => e.currency === "PLN" && (!e.ksefRefNumber || !refs.has(e.ksefRefNumber)));
-    const amount = (i: typeof records[number], vat = false) => i.currency === "PLN" ? (vat ? i.totalVat : i.totalNet) || 0 : (vat ? i.totalVatPln : i.totalNetPln) || 0;
-    const sumSales = (prefix: string) => round2(invoices.filter(i => i.issueDate.startsWith(prefix)).reduce((s, i) => s + amount(i), 0));
-    const sumCosts = (prefix: string) => round2(purchaseRows.filter(i => i.issueDate.startsWith(prefix)).reduce((s, i) => s + amount(i), 0) + expenses.filter(e => e.issueDate.startsWith(prefix)).reduce((s, e) => s + e.totalNet, 0));
-    const revenueNet = sumSales(period), costsNet = sumCosts(period), revenueYtd = sumSales(String(year)), costsYtd = sumCosts(String(year));
-    const outputVat = invoices.filter(i => (i.vatRegisterPeriod || i.issueDate.slice(0, 7)) === period).reduce((s, i) => s + amount(i, true), 0);
-    const inputVat = purchaseRows.filter(i => (i.vatRegisterPeriod || i.issueDate.slice(0, 7)) === period).reduce((s, i) => s + amount(i, true), 0) + expenses.filter(e => (e.vatRegisterPeriod || e.issueDate.slice(0, 7)) === period).reduce((s, e) => s + (e.vatDeductible === false ? 0 : e.totalVat * Math.max(0, Math.min(100, e.vatDeductiblePercent ?? 100)) / 100), 0);
-    const vatBalance = round2(outputVat - inputVat), warnings = ["Prognoza zakłada, że wskazane koszty stanowią KUP. Podstawowy VAT zakupów z faktur przyjmuje 100% odliczenia; ograniczenia i procedury specjalne sprawdź z księgową.", "Wynik jest scenariuszem na podstawie dokumentów i podanych założeń. Nie tworzy deklaracji ani przelewu podatku."];
-    const excluded = costs.filter(e => e.currency !== "PLN").length + posted.filter(i => i.currency !== "PLN" && !i.exchangeRate).length;
-    if (excluded) warnings.push("Pominięto " + excluded + " dokumentów bez wyliczonej wartości PLN. Uzupełnij kursy i rejestr kosztów.");
-    if (mode === "cit") {
-      const rate = value("citRate", 19); if (![9, 19].includes(rate)) throw new ApiError(400, "CIT: wybierz 9% lub 19%.");
-      const incomeYtd = Math.max(0, revenueYtd - costsYtd - value("loss")), taxYtd = roundToZloty(incomeYtd * rate / 100), advance = Math.max(0, taxYtd - value("paid"));
-      if (rate === 9) warnings.push("Stawka 9% wymaga spełnienia warunków ustawowych; nie obejmuje zysków kapitałowych. Kwalifikację potwierdza księgowość.");
-      return json({ period, revenueNet, costsNet, revenueYtd, costsYtd, vatBalance, incomeTax: advance, social: 0, health: 0, total: round2(advance + Math.max(0, vatBalance)), warnings, steps: [{ label: "Dochód CIT narastająco", value: incomeYtd }, { label: "CIT narastająco", value: taxYtd }] });
+    if (records.length > 5000 || costs.length > 5000)
+      throw new ApiError(413, "Przekroczono limit prognozy 5000 dokumentów w rejestrze.");
+    const posted = records.filter(
+      (i) =>
+        isAccountingInvoice(i) &&
+        (i.type === "sale" || i.type === "purchase") &&
+        i.status !== "draft" &&
+        i.documentStatus !== "ready",
+    );
+    const contactIds = [
+      ...new Set(
+        posted
+          .filter((i) => i.type === "purchase")
+          .map((i) => i.contractorId)
+          .filter(objectId),
+      ),
+    ];
+    const reviewIds = [...new Set([...posted, ...costs].map((i) => i.costReviewId).filter(objectId))];
+    const [contacts, decisions] = await Promise.all([
+      contactIds.length
+        ? prisma.contractor.findMany({
+            where: { ...catalogWhere(company.userId, [companyId]), id: { in: contactIds } },
+            select: { id: true, nip: true, name: true },
+          })
+        : [],
+      reviewIds.length
+        ? prisma.costReview.findMany({
+            where: { companyId, id: { in: reviewIds } },
+            select: { id: true, status: true, documentId: true },
+          })
+        : [],
+    ]);
+    const suppliers = new Map(contacts.map((c) => [c.id, c]));
+    const decisionsById = new Map(decisions.map((d) => [d.id, d]));
+    function approval(
+      id: string,
+      reviewId: string | null,
+      approved: boolean,
+      rejected = false,
+    ): DocumentInput["status"] {
+      const decision = reviewId ? decisionsById.get(reviewId) : undefined;
+      if (rejected || decision?.status === "rejected") return "rejected";
+      if (reviewId && (decision?.status !== "approved" || decision.documentId !== id)) return "pending";
+      return approved ? "accepted" : "pending";
     }
-    const ryczaltRate = value("ryczaltRate", 8.5);
-    if (![2, 3, 5.5, 8.5, 10, 12, 14, 15, 17].includes(ryczaltRate)) throw new ApiError(400, "Nieprawidłowa stawka ryczałtu.");
-    const zusScheme = q.get("zus") || "full";
-    if (!["full", "preferential", "ulga_na_start", "none"].includes(zusScheme)) throw new ApiError(400, "Wybierz wariant ZUS.");
-    const result = calculateTaxes({ year, month, taxationForm: mode as "skala" | "liniowy" | "ryczalt", ryczaltRate, revenueNet, costsNet, revenueYtd, costsYtd, previousMonthIncome: value("previousIncome"), zusScheme: zusScheme as "full" | "preferential" | "ulga_na_start" | "none", zusSickness: true, zusLabourFund: true, zusAccidentRate: 1.67, socialInCosts: false, applyTaxReducingAmount: true, lossCarryForward: value("loss"), paidAdvancesYtd: value("paid"), healthPaidYtd: value("healthPaid"), vatDue: Math.max(0, vatBalance) });
-    warnings.push("Dochód poprzedniego miesiąca, zapłacone zaliczki i składki uzupełnij ręcznie. Kalkulator JDG zakłada ten sam wariant składek w poprzednich miesiącach.");
-    return json({ period, revenueNet, costsNet, revenueYtd, costsYtd, vatBalance, incomeTax: result.pitAdvanceRounded, social: result.zusSocialTotal, health: result.zusHealth, total: result.totalDue, warnings: [...warnings, ...result.notes], steps: result.steps });
-  } catch (e) { return handleApiError(e); }
+    const input: DocumentInput[] = [];
+    for (const i of posted) {
+      const sale = i.type === "sale",
+        contact = suppliers.get(i.contractorId),
+        currency = i.currency.trim().toUpperCase();
+      const date = sale && !i.isCorrection && i.saleDate && i.saleDate < i.issueDate ? i.saleDate : i.issueDate;
+      if (date < dates.gte || date >= dates.lt) continue;
+      const meta = i.ksef as { number?: unknown } | null;
+      const reference = i.ksefNumber || (typeof meta?.number === "string" ? meta.number : null);
+      input.push({
+        id: i.id,
+        sale,
+        date,
+        currency,
+        reference,
+        source: reference ? "KSeF" : "Faktura",
+        number: i.number,
+        href: i.costReviewId ? "/cost-reviews" : "/invoices/" + i.id,
+        nip: i.nip || contact?.nip,
+        supplier: contact?.name || i.nip || "",
+        status: sale
+          ? "accepted"
+          : approval(i.id, i.costReviewId, i.approvalStatus === "approved", i.approvalStatus === "rejected"),
+        amount: i.totalNet ?? 0,
+        gross: i.totalGross ?? 0,
+        vat: currency === "PLN" ? (i.totalVat ?? 0) : i.exchangeRate ? (i.totalVatPln ?? 0) : 0,
+        vatMonth: i.vatRegisterPeriod || i.issueDate.slice(0, 7),
+        review: i.isCorrection
+          ? "Korekta — potwierdź kwotę ze znakiem i okres"
+          : i.documentKind === "advance" || i.documentKind === "final"
+            ? "Zaliczka lub rozliczenie końcowe"
+            : !sale && currency !== "PLN" && i.totalVat
+              ? "Zweryfikuj zagraniczny VAT"
+              : undefined,
+      });
+    }
+    for (const e of costs) {
+      const currency = e.currency.trim().toUpperCase();
+      const share = e.vatDeductible === false ? 0 : Math.min(100, Math.max(0, e.vatDeductiblePercent ?? 100));
+      input.push({
+        id: e.id,
+        sale: false,
+        date: e.issueDate,
+        currency,
+        reference: e.ksefRefNumber,
+        source: e.scanId ? "OCR" : e.isKsefSource || e.ksefRefNumber ? "KSeF" : "Wydatek",
+        number: e.number,
+        href: e.costReviewId ? "/cost-reviews" : "/expenses",
+        nip: e.contractorNip || e.nip,
+        supplier: e.contractorName,
+        status: approval(e.id, e.costReviewId, ["verified", "sent_to_accountant"].includes(e.workflowStatus)),
+        amount: e.totalNet,
+        gross: e.totalGross,
+        vat: currency === "PLN" ? round2((e.totalVat * share) / 100) : 0,
+        vatMonth: e.vatRegisterPeriod || e.issueDate.slice(0, 7),
+        review: e.isFixedAsset
+          ? "Środek trwały — podaj właściwy koszt"
+          : e.isImport || (currency !== "PLN" && e.totalVat)
+            ? "Sprawdź import i zagraniczny VAT"
+            : share !== 100
+              ? "Sprawdź koszt z nieodliczonym VAT"
+              : undefined,
+      });
+    }
+    const [entries, sheet] = await Promise.all([
+      makeLedger(input, nbpLookup()),
+      mode === "cit" ? { status: "archive" as const, source: "", params: getYearParams(year) } : publicRates(year),
+    ]);
+    const book: Book = { period, company: company.companyName, entries, sheet, scans };
+    if (q.get("view") === "book") return json(book);
+    const s: Scenario = {
+      ...defaults(),
+      mode: mode as Scenario["mode"],
+      scheme: scheme as Scenario["scheme"],
+      customBase: value("customBase"),
+      cit: value("citRate", 19),
+      rate: value("ryczaltRate", 8.5),
+      loss: value("loss"),
+      advances: value("paid"),
+      previous: q.get("previousIncome") ? value("previousIncome") : null,
+    };
+    s.paid[month - 1] = { social: value("socialPaid"), health: value("healthPaid"), fund: value("fundPaid") };
+    const estimate = statement(book, s);
+    return json({
+      period,
+      revenueNet: estimate.revenueNet,
+      costsNet: estimate.costsNet,
+      revenueYtd: estimate.revenueYtd,
+      costsYtd: estimate.costsYtd,
+      incomeTax: estimate.incomeTax,
+      social: estimate.social,
+      health: estimate.health,
+      total: estimate.total,
+      vatBalance: estimate.vatBalance,
+      warnings: [...estimate.issues, ...estimate.warnings, "Prognoza miesięczna. Sprawdź wpłaty i okresy rozliczeń."],
+      steps: estimate.steps,
+    });
+  } catch (e) {
+    return handleApiError(e);
+  }
 }

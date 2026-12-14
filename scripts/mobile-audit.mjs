@@ -228,7 +228,7 @@ export async function auditMobileExperience(base, storageState, fixture) {
       await context.route('**/api/data**',holdBootstrap);
       try {
         page=await navigate(page,'/settings/companies',{waitUntil:'domcontentloaded'}); activeTarget=page;
-        await expect(page.locator('main [aria-busy="true"]')).toBeVisible();
+        await expect(page.locator('main [role="status"][aria-busy="true"][aria-label="Ładowanie danych"]')).toBeVisible();
         await audit(page,'data loading on slow connection');
       } finally {releaseBootstrap();}
       await expect(page.locator('main h1').first()).toBeVisible();
@@ -255,6 +255,23 @@ export async function auditMobileExperience(base, storageState, fixture) {
       const email=page.getByRole('dialog'); await expect(email).toBeVisible(); await audit(page,'invoice email dialog');
       await email.getByRole('button',{name:'Zamknij',exact:true}).first().tap(); await expect(email).toHaveCount(0);
       page=await navigate(page,'/invoices/new'); activeTarget=page;
+      // The popovers ignore pointer events, so the generic control audit cannot
+      // tell whether their text fits between the edges of a phone screen.
+      const information=page.locator('main').getByRole('button',{name:'Informacja',exact:true});
+      await expect(information.first()).toBeVisible();
+      const bubble=page.getByRole('tooltip');
+      for(const trigger of await information.all()) {
+        await trigger.focus();
+        await expect(bubble).toBeVisible();
+        await expect.poll(()=>bubble.evaluate(element=>{
+          const rect=element.getBoundingClientRect();
+          return rect.left>=0 && rect.right<=document.documentElement.clientWidth;
+        })).toBe(true);
+        assert.deepEqual(await mobileLayoutDefects(page),[],'Invoice help must fit the viewport');
+        await trigger.press('Escape');
+        await expect(bubble).toHaveCount(0);
+      }
+      recordBrowserScenario({engine:engine.name,viewport:page.viewportSize()},'invoice-help-phone-focus-and-escape',{route:'/invoices/new',controls:await information.count()});
       await page.getByTitle('Skróty klawiszowe (Ctrl+S, Ctrl+Enter, Shift+Alt+N...)',{exact:true}).tap();
       const shortcuts=page.getByRole('dialog',{name:'Skróty klawiszowe',exact:true});
       await expect(shortcuts).toBeVisible(); await audit(page,'invoice shortcuts');
@@ -332,7 +349,7 @@ export async function auditMobileExperience(base, storageState, fixture) {
       await audit(page,'populated invoice creator');
       const [saved]=await Promise.all([
         page.waitForResponse(response=>response.url().endsWith('/api/invoices') && response.request().method()==='POST'),
-        page.getByRole('button',{name:'Szkic',exact:true}).tap(),
+        page.getByRole('button',{name:'Zapisz szkic',exact:true}).tap(),
       ]);
       const body=await saved.json();assert.ok(saved.ok(),JSON.stringify(body));
       await expect(page).toHaveURL(/invoices$/);

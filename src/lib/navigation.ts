@@ -8,7 +8,7 @@ export const NAVIGATION: NavigationGroup[] = [
  group("contacts","Kontrahenci",[["/contractors","Kontrahenci"]]),
  group("warehouse","Magazyn i usługi",[["/products","Produkty i usługi"],["/warehouse","Magazyn"]]),
  group("projects","Projekty i czas",[["/orders","Zlecenia i czas"],["/projects","Rentowność"]]),
- group("accounting","Zespół i księgowość",[["/accountant/portal","Portal księgowy"],["/accountant","Zamknięcie i eksporty"],["/jpk","JPK"],["/tax-estimate","Prognoza B2B / CIT"],["/settings/team","Zespół i uprawnienia"],["/audit","Dziennik zmian"]]),
+ group("accounting","Zespół i księgowość",[["/accountant/portal","Portal księgowy"],["/accountant","Zamknięcie i eksporty"],["/jpk","VAT i JPK"],["/tax-estimate","Prognoza B2B / CIT"],["/settings/team","Zespół i uprawnienia"],["/audit","Dziennik zmian"]]),
  group("settings","Ustawienia",[["/settings/companies","Firmy i rachunki"],["/settings/appearance","Wygląd"],["/settings/pdf-templates","Szablony PDF"],["/settings/currencies","Waluty i kursy NBP"],["/settings/integrations","API i integracje"],["/settings/health","Stan przetwarzania"],["/settings/account","Konto i bezpieczeństwo"],["/help","Pomoc i informacje prawne"]]),
 ];
 export function currentNavigation(pathname:string,groups=NAVIGATION) {

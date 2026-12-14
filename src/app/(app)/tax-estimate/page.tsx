@@ -1,26 +1,635 @@
 "use client";
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore } from "@/lib/store";
 import { PageHeader } from "@/components/page-header";
 import { Input, Select } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format";
-type Estimate = { revenueNet: number; costsNet: number; vatBalance: number; incomeTax: number; social: number; health: number; total: number; warnings: string[]; steps: { label: string; value: number }[] };
+import { csvCell } from "@/lib/accountant-summary";
+import { defaults, pitDraft, rates, statement, type Book, type Scenario } from "@/lib/tax/statement";
+import { parsePayments, paymentTemplate, emptyPayments, type Paid } from "@/lib/tax/payments";
+import { sumMoney } from "@/lib/tax/money";
+
+const money = (n: number) => formatMoney(n, "PLN");
+const link = "font-medium text-primary underline-offset-4 hover:underline";
+const section = "min-w-0 space-y-3 rounded-xl border bg-card p-4";
+const grid = "grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3";
+const muted = "text-sm text-muted-foreground";
+const validPeriod = /^(2025|2026)-(0[1-9]|1[0-2])$/;
+const statusLabel = {
+  pending: "Do akceptacji",
+  rejected: "Odrzucony",
+  accepted: "Zatwierdzony",
+  duplicate: "Duplikat",
+  conflict: "Rozbieżność",
+};
+
+function download(name: string, text: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff", text], { type: "text/csv;charset=utf-8" }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function downloadPit(book: Book, s: Scenario) {
+  const { form, rows } = pitDraft(book, s);
+  const csv = rows
+    .map((row) =>
+      row.map((cell) => (typeof cell === "number" ? cell.toFixed(2).replace(".", ",") : csvCell(cell))).join(";"),
+    )
+    .join("\r\n");
+  download(form + "-" + book.period + "-szkic.csv", csv);
+}
+function Amount({
+  label,
+  value,
+  onChange,
+  placeholder,
+  negative = false,
+}: {
+  label: string;
+  value: number | null;
+  onChange: (v: number | null) => void;
+  placeholder?: string;
+  negative?: boolean;
+}) {
+  return (
+    <label className="block min-w-0 text-sm">
+      {label}
+      <Input
+        className="mt-1"
+        type="number"
+        step="0.01"
+        min={negative ? -1e10 : 0}
+        max={1e10}
+        placeholder={placeholder}
+        value={value ?? ""}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => {
+          if (e.target.value === "") onChange(null);
+          else if (e.currentTarget.validity.valid) onChange(Number(e.target.value));
+        }}
+      />
+    </label>
+  );
+}
+function Check({ label, value, set }: { label: string; value: boolean; set: (v: boolean) => void }) {
+  return (
+    <label className="flex items-start gap-2 py-1 text-sm">
+      <input
+        type="checkbox"
+        className="mt-0.5 size-4 shrink-0 accent-primary"
+        checked={value}
+        onChange={(e) => set(e.target.checked)}
+      />
+      {label}
+    </label>
+  );
+}
+
+function Payments({ period, paid, update }: { period: string; paid: Paid[]; update: (p: Paid[]) => void }) {
+  const [preview, setPreview] = useState<ReturnType<typeof parsePayments> | null>(null);
+  const [message, setMessage] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const count = Number(period.slice(5));
+  const totals = (payments: Paid[]) =>
+    money(sumMoney(payments.slice(0, count).map((m) => m.social + m.health + m.fund)));
+  async function read(file: File) {
+    setPreview(null);
+    setMessage("");
+    try {
+      if (file.size > 500000) throw new Error("Wybierz CSV do 500 kB.");
+      const bytes = await file.arrayBuffer();
+      let text: string;
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      } catch {
+        text = new TextDecoder("windows-1250").decode(bytes);
+      }
+      setPreview(parsePayments(text, period));
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Sprawdź plik.");
+    }
+  }
+  return (
+    <details className={section}>
+      <summary className="cursor-pointer font-semibold">Wpłaty ZUS · {totals(paid)}</summary>
+      <p className={muted}>
+        W eZUS wybierz konto płatnika i sprawdź podział wpłat. Wczytaj CSV lub wpisz kwoty według daty zapłaty. Użyj
+        wyłącznie własnych składek z działalności, których jeszcze nie ujęto w kosztach. Pomiń pracowników, odsetki i
+        zwroty.
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <a className={link} href="https://www.zus.pl/ezus/logowanie?jezyk=pl" target="_blank" rel="noopener noreferrer">
+          Otwórz eZUS ↗
+        </a>
+        <Button variant="outline" onClick={() => download("wplaty-ZUS.csv", paymentTemplate)}>
+          Pobierz wzór CSV
+        </Button>
+        <input
+          ref={inputRef}
+          aria-label="CSV z wpłatami"
+          type="file"
+          accept=".csv,.tsv,text/csv"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) void read(file);
+          }}
+        />
+        <Button variant="secondary" onClick={() => inputRef.current?.click()}>
+          Wczytaj wpłaty
+        </Button>
+      </div>
+      <p className={muted}>
+        Kolumny „Data wpłaty”, „FUS”, „FUZ” i opcjonalnie „FP i FS”. Daty RRRR-MM-DD lub DD.MM.RRRR. Plik pozostaje w
+        przeglądarce. Po zmianie firmy, miesiąca lub opuszczeniu strony wczytaj dane ponownie.
+      </p>
+      {message && <p role="status">{message}</p>}
+      {preview && (
+        <div className="space-y-2 rounded-lg border p-3">
+          <p>
+            Wpłaty w okresie · {preview.count} za {totals(preview.paid)}. Poza okresem · {preview.skipped}.
+          </p>
+          <p>
+            {(["social", "health", "fund"] as const)
+              .map((key, i) => ["FUS", "FUZ", "FP/FS"][i] + " " + money(sumMoney(preview.paid.map((m) => m[key]))))
+              .join(" · ")}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              onClick={() => {
+                update(preview.paid);
+                setMessage("Zastosowano wpłaty. Sprawdź miesiące poniżej.");
+                setPreview(null);
+              }}
+            >
+              Zastąp wpłaty z tabeli
+            </Button>
+            <Button variant="outline" onClick={() => setPreview(null)}>
+              Anuluj
+            </Button>
+          </div>
+        </div>
+      )}
+      {paid.slice(0, count).map((m, index) => (
+        <div className="grid items-end gap-2 border-t pt-2 sm:grid-cols-[5rem_1fr_1fr_1fr]" key={index}>
+          <strong className="pb-2">{period.slice(0, 5) + String(index + 1).padStart(2, "0")}</strong>
+          {(["social", "health", "fund"] as const).map((key, i) => (
+            <Amount
+              key={key}
+              label={["Społeczne", "Zdrowotne", "FP i FS"][i]}
+              value={m[key]}
+              onChange={(v) => {
+                setMessage("");
+                update(paid.map((item, k) => (k === index ? { ...item, [key]: v ?? 0 } : item)));
+              }}
+            />
+          ))}
+        </div>
+      ))}
+      <Button
+        variant="outline"
+        onClick={() => {
+          update(emptyPayments());
+          setPreview(null);
+          setMessage("Wyczyszczono wpłaty w kalkulatorze.");
+        }}
+      >
+        Wyczyść tabelę
+      </Button>
+    </details>
+  );
+}
+
 export default function TaxEstimatePage() {
-  const companyId = useAppStore(s => s.selectedCompanyId), [month, setMonth] = useState(new Date().toISOString().slice(0, 7)), [mode, setMode] = useState("skala"), [zus, setZus] = useState("full"), [citRate, setCitRate] = useState("19"), [rate, setRate] = useState("8.5");
-  const [numbers, setNumbers] = useState({ previousIncome: "0", paid: "0", healthPaid: "0", loss: "0" }), [data, setData] = useState<Estimate | null>(null), [error, setError] = useState("");
+  const companyId = useAppStore((s) => s.selectedCompanyId);
+  const [period, setPeriod] = useState(new Date().toISOString().slice(0, 7));
+  const [mode, setMode] = useState<Scenario["mode"]>("skala");
   useEffect(() => {
-    const controller = new AbortController(); setData(null); setError("");
-    const timer = setTimeout(() => { if (companyId) fetch("/api/tax-estimate?" + new URLSearchParams({ companyId, month, mode, zus, citRate, ryczaltRate: rate, ...numbers }), { signal: controller.signal }).then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error); return d; }).then(setData).catch(e => { if (!controller.signal.aborted) setError(e.message); }); }, 300);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [companyId, month, mode, zus, citRate, rate, numbers]);
-  return <div className="space-y-5"><PageHeader title="Prognoza podatków B2B" description="Scenariusz PIT lub klasycznego CIT, VAT i składek na podstawie dokumentów wybranej firmy." /><Card className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
-    <label className="text-sm">Miesiąc<Input type="month" min="2025-01" max="2026-12" value={month} onChange={e => setMonth(e.target.value)} /></label>
-    <label className="text-sm">Opodatkowanie<Select value={mode} onChange={e => setMode(e.target.value)}><option value="skala">JDG — skala</option><option value="liniowy">JDG — liniowy 19%</option><option value="ryczalt">JDG — ryczałt</option><option value="cit">Spółka — klasyczny CIT</option></Select></label>
-    {mode === "cit" ? <label className="text-sm">Stawka CIT<Select value={citRate} onChange={e => setCitRate(e.target.value)}><option value="19">19%</option><option value="9">9% — po potwierdzeniu warunków</option></Select></label> : <label className="text-sm">Wariant ZUS<Select value={zus} onChange={e => setZus(e.target.value)}><option value="full">Pełny ZUS</option><option value="preferential">Preferencyjny</option><option value="ulga_na_start">Ulga na start</option><option value="none">Bez składek społecznych</option></Select></label>}
-    {mode === "ryczalt" && <label className="text-sm">Stawka ryczałtu<Select value={rate} onChange={e => setRate(e.target.value)}>{[2, 3, 5.5, 8.5, 10, 12, 14, 15, 17].map(v => <option key={v} value={v}>{v}%</option>)}</Select></label>}
-    {([["previousIncome", "Dochód poprzedniego miesiąca"], ["paid", "Zapłacone zaliczki od początku roku"], ["healthPaid", "Zapłacone składki zdrowotne od początku roku"], ["loss", "Strata do odliczenia"]] as const).map(([key, label]) => <label className="text-sm" key={key}>{label}<Input type="number" min="0" step="0.01" value={numbers[key]} onChange={e => setNumbers(n => ({ ...n, [key]: e.target.value }))} /></label>)}
-    </Card>{!companyId && <p>Wybierz firmę w górnym pasku.</p>}{error && <p role="alert" className="text-destructive">{error}</p>}
-    {data && <><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[["Przychód netto", data.revenueNet], ["Koszty netto", data.costsNet], ["VAT — saldo orientacyjne", data.vatBalance], [mode === "cit" ? "Zaliczka CIT" : "Zaliczka PIT", data.incomeTax], ["Składki społeczne", data.social], ["Składka zdrowotna", data.health], ["Prognozowana suma", data.total]].map(([label, value]) => <Card key={String(label)} className="p-4"><p className="text-sm text-muted-foreground">{label}</p><p className="mt-2 text-xl font-semibold">{formatMoney(Number(value), "PLN")}</p></Card>)}</div><Card className="space-y-2 p-5"><h2 className="font-semibold">Założenia i zakres prognozy</h2>{data.warnings.map((warning, i) => <p className="text-sm text-muted-foreground" key={i}>{warning}</p>)}</Card><details className="rounded-xl border p-4"><summary className="cursor-pointer font-medium">Sprawdź obliczenia</summary>{data.steps.map((s, i) => <p key={i} className="mt-2 text-sm">{s.label}: {formatMoney(s.value, "PLN")}</p>)}</details></>}
-  </div>;
+    const q = new URLSearchParams(location.search);
+    const requested = q.get("month") || "";
+    if (validPeriod.test(requested)) setPeriod(requested);
+    const tax = q.get("mode");
+    if (tax === "cit" || tax === "liniowy" || tax === "ryczalt" || tax === "skala") setMode(tax);
+  }, []);
+  return (
+    <div className="min-w-0 space-y-4 text-sm">
+      <PageHeader
+        title="Prognoza podatków B2B"
+        description="Rozliczenie miesiąca i podsumowanie od początku roku na podstawie sprzedaży i zatwierdzonych kosztów."
+      />
+      <Card className="grid gap-4 p-4 sm:grid-cols-2">
+        <label className="min-w-0">
+          Miesiąc
+          <Input type="month" min="2025-01" max="2026-12" value={period} onChange={(e) => setPeriod(e.target.value)} />
+        </label>
+        <label className="min-w-0">
+          Opodatkowanie
+          <Select value={mode} onChange={(e) => setMode(e.target.value as Scenario["mode"])}>
+            <option value="skala">JDG — skala</option>
+            <option value="liniowy">JDG — liniowy 19%</option>
+            <option value="ryczalt">JDG — ryczałt</option>
+            <option value="cit">Spółka — klasyczny CIT</option>
+          </Select>
+        </label>
+      </Card>
+      {!companyId ? (
+        <p>Wybierz firmę w górnym pasku.</p>
+      ) : !validPeriod.test(period) ? (
+        <p role="alert">Wybierz miesiąc z lat 2025–2026.</p>
+      ) : (
+        <Report
+          key={companyId + period + (mode === "cit" ? "cit" : "jdg")}
+          companyId={companyId}
+          period={period}
+          mode={mode}
+        />
+      )}
+    </div>
+  );
+}
+
+function Report({ companyId, period, mode }: { companyId: string; period: string; mode: Scenario["mode"] }) {
+  const [book, setBook] = useState<Book | null>(null);
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [settings, setSettings] = useState(defaults);
+  const [confirmation, setConfirmation] = useState("");
+  const [filter, setFilter] = useState("cost");
+  const [limit, setLimit] = useState(30);
+  const cit = mode === "cit",
+    flat = mode === "ryczalt";
+  const s = useMemo(() => ({ ...settings, mode }), [settings, mode]);
+  const data = useMemo(() => (book ? statement(book, s) : null), [book, s]);
+  const change = (patch: Partial<Scenario>) => {
+    setConfirmation("");
+    setSettings((prev) => ({ ...prev, ...patch }));
+  };
+  function refresh() {
+    setBook(null);
+    setError("");
+    change({ overrides: {} });
+    setRevision((n) => n + 1);
+  }
+  useEffect(() => {
+    const controller = new AbortController();
+    const q = new URLSearchParams({ companyId, month: period, mode: cit ? "cit" : "skala", view: "book" });
+    fetch("/api/tax-estimate?" + q, { signal: controller.signal, cache: "no-store" })
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || "Nie udało się pobrać danych.");
+        if (!controller.signal.aborted) setBook(body);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message);
+      });
+    return () => controller.abort();
+  }, [companyId, period, cit, revision]);
+  if (error)
+    return (
+      <div role="alert" className="space-y-2">
+        <p>{error}</p>
+        <Button variant="outline" onClick={refresh}>
+          Spróbuj ponownie
+        </Button>
+      </div>
+    );
+  if (!data || !book) return <p role="status">Pobieram dokumenty i sprawdzam stawki…</p>;
+  const r = data.result;
+  const rows = data.documents.filter(
+    (d) =>
+      filter === "all" ||
+      (filter === "sale" && d.sale) ||
+      (filter === "cost" && !d.sale) ||
+      (filter === "review" &&
+        (d.status === "pending" || d.status === "conflict" || (d.status === "accepted" && d.used === null))),
+  );
+  const year = period.slice(0, 4);
+  const sheet = book.sheet;
+  const form = flat ? "PIT-28" : mode === "skala" ? "PIT-36" : "PIT-36L";
+  const insured = !["ulga_na_start", "none"].includes(s.scheme);
+  const cards: [string, number][] = [
+    ["Przychód", data.revenueNet],
+    [flat ? "Koszty informacyjnie" : "Koszty", data.costsNet],
+    [flat ? "Ryczałt za miesiąc" : cit ? "Zaliczka CIT" : "Zaliczka PIT", data.incomeTax],
+    ...(!cit
+      ? ([
+          ["Społeczne z FP i FS", data.social],
+          ["Zdrowotna", data.health],
+        ] as [string, number][])
+      : []),
+    ["Saldo VAT orientacyjnie", data.vatBalance],
+  ];
+  return (
+    <>
+      <Card className="space-y-4 p-4">
+        <div className={grid}>
+          {cit ? (
+            <label>
+              Stawka CIT
+              <Select value={s.cit} onChange={(e) => change({ cit: Number(e.target.value) })}>
+                <option value="19">19%</option>
+                <option value="9">9% po potwierdzeniu warunków</option>
+              </Select>
+            </label>
+          ) : (
+            <label>
+              Wariant ZUS
+              <Select
+                value={s.scheme}
+                onChange={(e) => change({ scheme: e.target.value as Scenario["scheme"], holiday: false })}
+              >
+                <option value="full">Pełny ZUS</option>
+                <option value="preferential">Preferencyjny</option>
+                <option value="ulga_na_start">Ulga na start / tylko zdrowotna</option>
+                <option value="maly_zus_plus">Mały ZUS Plus</option>
+                <option value="none">Bez społecznych i zdrowotnej</option>
+              </Select>
+            </label>
+          )}
+          {flat && (
+            <label>
+              Jedna stawka ryczałtu
+              <Select value={s.rate} onChange={(e) => change({ rate: Number(e.target.value) })}>
+                {rates.map((n) => (
+                  <option key={n} value={n}>
+                    {String(n).replace(".", ",")}%
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
+          {!cit && s.scheme === "maly_zus_plus" && (
+            <Amount
+              label={"Podstawa od " + sheet.params.malyZusPlusMin + " do " + sheet.params.malyZusPlusMax + " zł"}
+              value={s.customBase || null}
+              onChange={(v) => change({ customBase: v ?? 0 })}
+            />
+          )}
+          {!cit && !flat && s.scheme !== "none" && (
+            <Amount
+              label="Dochód do zdrowotnej z poprzedniego miesiąca"
+              value={s.previous}
+              onChange={(v) => change({ previous: v })}
+              placeholder={
+                period.endsWith("-01") ? "Podaj grudzień" : "Z dokumentów · " + money(data.previousMonthIncome)
+              }
+            />
+          )}
+          <Amount
+            label="Podatek wpłacony za ten rok przed rozliczeniem"
+            value={s.advances}
+            onChange={(v) => change({ advances: v ?? 0 })}
+          />
+        </div>
+        <details className="space-y-2">
+          <summary className="cursor-pointer font-medium">Dodatkowe ustawienia podatku i składek</summary>
+          <div className={grid}>
+            <Amount
+              label="Strata z lat ubiegłych do odliczenia"
+              value={s.loss}
+              onChange={(v) => change({ loss: v ?? 0 })}
+            />
+            {!cit && insured && (
+              <Amount label="Stopa wypadkowa (%)" value={s.accident} onChange={(v) => change({ accident: v ?? 0 })} />
+            )}
+          </div>
+          <Check
+            label="Zwolnienie z VAT — uwzględnij krajowe zakupy brutto"
+            value={s.exempt}
+            set={(exempt) => change({ exempt })}
+          />
+          {!cit && insured && (
+            <>
+              <Check label="Dobrowolne chorobowe" value={s.sickness} set={(sickness) => change({ sickness })} />
+              <Check
+                label="Fundusz Pracy i FS, gdy podstawa osiąga minimum"
+                value={s.fund}
+                set={(fund) => change({ fund })}
+              />
+              <Check
+                label="ZUS przyznał wakacje składkowe za ten miesiąc"
+                value={s.holiday}
+                set={(holiday) => change({ holiday })}
+              />
+            </>
+          )}
+          {!cit && !flat && (
+            <Check
+              label="Odrocz wpłatę zaliczki do 1000 zł, jeśli spełniam warunki"
+              value={s.defer}
+              set={(defer) => change({ defer })}
+            />
+          )}
+        </details>
+        {!cit && (
+          <p className={muted}>
+            <a className={link} href={sheet.source} target="_blank" rel="noopener noreferrer">
+              Stawki ZUS ↗
+            </a>{" "}
+            ·{" "}
+            {sheet.status === "confirmed"
+              ? "Potwierdzone " + new Date(sheet.checkedAt!).toLocaleString("pl-PL")
+              : sheet.status === "archive"
+                ? "Tabela archiwalna 2025"
+                : sheet.status === "offline"
+                  ? "ZUS niedostępny. Użyto lokalnej tabeli " + year + ". Sprawdź ją przed eksportem."
+                  : "Rozbieżność ze źródłem. Wynik tymczasowy."}
+          </p>
+        )}
+      </Card>
+      {data.issues.length > 0 && (
+        <div role="alert" className="space-y-1 rounded-xl border border-amber-500/60 bg-amber-500/5 p-4">
+          <strong>Wynik częściowy · sprawdź przed rozliczeniem</strong>
+          {data.issues.map((t) => (
+            <p key={t}>{t}</p>
+          ))}
+        </div>
+      )}
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {cards.map(([label, value]) => (
+          <Card key={label} className="min-w-0 p-4">
+            <p className={muted}>{label}</p>
+            <p className="mt-1 break-words text-xl font-semibold tabular-nums">{money(value)}</p>
+          </Card>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/40 p-4">
+        <span>
+          {data.issues.length ? "Suma częściowa" : "Prognozowana suma"} za {period} z dodatnim saldem VAT
+        </span>
+        <strong className="break-all text-xl">{money(data.total)}</strong>
+      </div>
+      {!cit && <Payments period={period} paid={s.paid} update={(paid) => change({ paid })} />}
+      <Card className="min-w-0 space-y-3 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">Dokumenty od stycznia</h2>
+          <Button variant="outline" onClick={refresh}>
+            Odśwież dane
+          </Button>
+        </div>
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          <Link className={link} href="/ksef" target="_blank">
+            Pobierz z KSeF ↗
+          </Link>
+          <Link className={link} href="/documents" target="_blank">
+            Wgraj i sprawdź OCR ({book.scans} w skrzynce) ↗
+          </Link>
+          <Link className={link} href="/cost-reviews" target="_blank">
+            Akceptacje ↗
+          </Link>
+          <Link className={link} href="/expenses" target="_blank">
+            Koszty ↗
+          </Link>
+        </div>
+        <p className={muted}>
+          Otwórz dokument, sprawdź oryginał i zatwierdź go. Po powrocie odśwież dane. To wyczyści kwoty ręczne
+          dokumentów. Pominięte duplikaty · {data.duplicates}.
+        </p>
+        <details className="space-y-3">
+          <summary className="cursor-pointer font-medium">
+            Przejrzyj sprzedaż i koszty ({data.documents.length})
+          </summary>
+          <Select
+            aria-label="Filtr dokumentów"
+            value={filter}
+            onChange={(e) => {
+              setFilter(e.target.value);
+              setLimit(30);
+            }}
+          >
+            <option value="cost">Koszty</option>
+            <option value="review">Do sprawdzenia</option>
+            <option value="sale">Sprzedaż</option>
+            <option value="all">Wszystkie</option>
+          </Select>
+          {!rows.length && <p>Brak dokumentów w tym widoku.</p>}
+          {rows.slice(0, limit).map((d) => (
+            <div key={d.id} className="grid min-w-0 gap-2 border-t pt-3 sm:grid-cols-[1fr_auto]">
+              <div className="min-w-0 space-y-1 break-words">
+                <Link href={d.href} target="_blank" className={link}>
+                  {d.number} ↗
+                </Link>
+                <p>
+                  {d.date} · {d.source} · {d.sale ? "Sprzedaż" : statusLabel[d.status]} {d.supplier}
+                </p>
+                <p className={muted}>
+                  {d.amount.toFixed(2)} {d.currency} netto {d.fx && " · " + d.fx}
+                </p>
+                {d.note && <p>{d.note}</p>}
+                {d.status === "accepted" && d.review && <p>{d.review}</p>}
+              </div>
+              <div className="min-w-0 space-y-1 sm:max-w-56 sm:text-right">
+                <strong>{d.used === null ? "Pominięto" : money(d.used)}</strong>
+                {d.status === "accepted" && d.pln !== null && (d.sale || !flat) && (
+                  <details open={!!d.review || undefined}>
+                    <summary className="cursor-pointer text-sm">{d.review ? "Potwierdź kwotę" : "Zmień kwotę"}</summary>
+                    <Amount
+                      label={d.sale ? "Przychód w PLN" : "Koszt w PLN (0 wyklucza)"}
+                      negative
+                      value={s.overrides[d.id] ?? null}
+                      placeholder={money(d.pln)}
+                      onChange={(v) => {
+                        const overrides = { ...s.overrides };
+                        if (v === null) delete overrides[d.id];
+                        else overrides[d.id] = v;
+                        change({ overrides });
+                      }}
+                    />
+                  </details>
+                )}
+              </div>
+            </div>
+          ))}
+          {limit < rows.length && (
+            <Button variant="secondary" onClick={() => setLimit((n) => n + 30)}>
+              Pokaż kolejne pozycje
+            </Button>
+          )}
+        </details>
+      </Card>
+      {r && (
+        <Card className="min-w-0 space-y-3 p-4">
+          <h2 className="text-base font-semibold">
+            {form} · {period.endsWith("-12") ? "szkic roczny za " + year : "szkic częściowy do " + period}
+          </h2>
+          <p className={muted}>
+            {book.company} · Wyłącznie ta działalność. Szkic zawiera dane do zeznania, zestawienie miesięcy i dokumenty.
+            Nie jest deklaracją urzędową. Niczego nie wysyłamy do urzędu.
+          </p>
+          {(
+            [
+              ["Przychód", r.revenueYtd],
+              [flat ? "Koszty informacyjnie" : "Koszty z wpłaconym FP i FS", r.costsYtd],
+              ["Podstawa opodatkowania", r.pitBase],
+              ["Podatek narastająco", r.pitTaxYtd],
+              [
+                r.pitTaxYtd >= s.advances ? "Pozostało po wpłatach" : "Możliwa nadpłata",
+                Math.abs(r.pitTaxYtd - s.advances),
+              ],
+            ] as [string, number][]
+          ).map(([label, v]) => (
+            <div key={label} className="flex flex-wrap justify-between gap-1">
+              <span>{label}</span>
+              <strong>{money(v)}</strong>
+            </div>
+          ))}
+          {data.issues.length > 0 ? (
+            <p>Przed pobraniem rozwiąż wskazane wyżej problemy.</p>
+          ) : (
+            <Check
+              label="Sprawdziłem formę opodatkowania, stawki, wpłaty, okresy i kompletność dokumentów, w tym skrzynkę OCR."
+              value={confirmation === mode}
+              set={(v) => setConfirmation(v ? mode : "")}
+            />
+          )}
+          <Button disabled={confirmation !== mode || !!data.issues.length} onClick={() => downloadPit(book, s)}>
+            Pobierz szkic {form} (CSV)
+          </Button>
+        </Card>
+      )}
+      <details className={section}>
+        <summary className="cursor-pointer font-medium">Sprawdź obliczenia</summary>
+        {data.steps.map((step, i) => (
+          <div className="border-t pt-2" key={i}>
+            <p className="flex flex-wrap justify-between gap-2">
+              <span>{step.label}</span>
+              <strong>{money(step.value)}</strong>
+            </p>
+            <p className={muted}>{step.formula}</p>
+          </div>
+        ))}
+      </details>
+      <details className={section}>
+        <summary className="cursor-pointer font-medium">Założenia i ograniczenia prognozy</summary>
+        <p>
+          Rozliczenie miesięczne jednej działalności, bez metody kasowej, innych dochodów, ulg podatkowych ani
+          remanentu. Dochód do składki zdrowotnej można skorygować ręcznie. Sprawdź osobno roczne rozliczenie
+          zdrowotnej.
+        </p>
+        <p>
+          Zakupy według daty wystawienia. Sprzedaż według wcześniejszej daty sprzedaży lub wystawienia. Dla walut obcych
+          stosujemy poprzedni opublikowany kurs średni NBP. Sprawdź szczególne momenty powstania przychodu i różnice
+          kursowe.
+        </p>
+        <p>
+          Kwota ręczna zastępuje kwotę PIT lub CIT tylko w tej prognozie. Saldo VAT zakłada pełne odliczenie z faktur
+          zakupowych i procent odliczenia z wydatków. Pomija zagraniczny VAT bez przeliczenia, przeniesienia i
+          szczególne procedury.
+        </p>
+        {data.warnings.map((t) => (
+          <p key={t}>{t}</p>
+        ))}
+      </details>
+      {period >= "2026-02" && (
+        <Link className={link} href={{ pathname: "/jpk", query: { month: period } }}>
+          Sprawdź rejestr VAT i rozlicz JPK za {period} →
+        </Link>
+      )}
+    </>
+  );
 }

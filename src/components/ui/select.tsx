@@ -171,8 +171,10 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function 
   // handler, form data and resets. Hidden inputs cannot enforce `required`.
   // Explicit coordinates keep the clipped proxy inside its containing block.
   // Its default static position can otherwise escape a scrolling table and
-  // enlarge the page despite the control being visually hidden.
-  const nativeControl = <select ref={native} name={name} value={selected} form={form} disabled={disabled} required={required} tabIndex={-1} aria-hidden="true" className="sr-only pointer-events-none" style={{ left: 0, top: 0 }} onChange={event => choose(event.target.value, false)} onInvalid={event => {
+  // enlarge the page despite the control being visually hidden. WebKit can
+  // also include a native menu's long selected value in the document width.
+  // Remove only the proxy's native painting, preserving its form semantics.
+  const nativeControl = <select ref={native} name={name} value={selected} form={form} disabled={disabled} required={required} tabIndex={-1} aria-hidden="true" className="sr-only pointer-events-none" style={{ left: 0, top: 0, appearance: "none" }} onChange={event => choose(event.target.value, false)} onInvalid={event => {
     event.preventDefault();
     setInvalid(true);
     trigger.current?.focus({ preventScroll: true });
