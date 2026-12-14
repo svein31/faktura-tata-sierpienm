@@ -26,6 +26,11 @@ const TITLES: Array<{ re: RegExp; title: string }> = [
   { re: /^\/expenses/, title: "Koszty i wydatki" },
   { re: /^\/finances/, title: "Finanse & Wyciągi" },
   { re: /^\/calendar/, title: "Terminarz płatności & Podatki" },
+  { re: /^\/tax-estimate/, title: "Prognoza PIT, ZUS i CIT" },
+  { re: /^\/documents/, title: "Skrzynka i skaner OCR" },
+  { re: /^\/cost-reviews/, title: "Akceptacja kosztów" },
+  { re: /^\/jpk/, title: "VAT i JPK" },
+  { re: /^\/accountant\/portal/, title: "Portal księgowy" },
   { re: /^\/accountant/, title: "Paczka dla księgowej" },
   { re: /^\/settings\/team/, title: "Zespół i uprawnienia" },
   { re: /^\/contractors/, title: "Kontrahenci" },
@@ -132,6 +137,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
           <p className="hidden text-xs text-muted-foreground sm:block">
             {new Date().toLocaleDateString("pl-PL", {
               weekday: "long",
+              timeZone: "Europe/Warsaw",
               day: "numeric",
               month: "long",
             })}
@@ -201,7 +207,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
         >
           <HelpCircle className="h-4 w-4" />
         </Link>
-        <div className="hidden sm:block"><ThemeToggle /></div>
+        <div className="hidden sm:block lg:hidden"><ThemeToggle /></div>
 
         {/* Profil użytkownika + wylogowanie */}
         <div className="ml-1 flex items-center gap-0.5 rounded-xl border border-border/60 bg-card py-1 pl-1 pr-1 shadow-2xs ">
