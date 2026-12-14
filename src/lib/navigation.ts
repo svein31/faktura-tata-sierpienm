@@ -3,12 +3,12 @@ export type NavigationGroup = { id: string; label: string; items: {href:string;l
 const group = (id:string,label:string,items:string[][]):NavigationGroup => ({id,label,items:items.map(([href,label])=>({href,label}))});
 export const NAVIGATION: NavigationGroup[] = [
  group("dashboard","Pulpit",[["/dashboard","Podsumowanie"],["/analytics","Analityka"],["/calendar","Terminarz płatności"]]),
- group("sales","Dokumenty",[["/invoices","Faktury"],["/advances","Proformy i zaliczki"],["/offers","Oferty"],["/recurring","Cykliczne"],["/reminders","Przypomnienia"],["/ksef","KSeF"]]),
- group("expenses","Wydatki",[["/expenses","Koszty"],["/documents","Skrzynka i skaner OCR"],["/cost-reviews","Obieg i akceptacje"],["/finances","Bank i rozliczenia"]]),
+ group("sales","Dokumenty",[["/invoices","Faktury"],["/advances","Proformy i zaliczki"],["/offers","Oferty"],["/recurring","Faktury cykliczne"],["/reminders","Przypomnienia"],["/ksef","KSeF"]]),
+ group("expenses","Wydatki",[["/expenses","Koszty"],["/documents","Skrzynka i skaner OCR"],["/cost-reviews","Akceptacja kosztów"],["/finances","Bank i rozliczenia"]]),
  group("contacts","Kontrahenci",[["/contractors","Kontrahenci"]]),
  group("warehouse","Magazyn i usługi",[["/products","Produkty i usługi"],["/warehouse","Magazyn"]]),
  group("projects","Projekty i czas",[["/orders","Zlecenia i czas"],["/projects","Rentowność"]]),
- group("accounting","Zespół i księgowość",[["/accountant/portal","Portal księgowy"],["/accountant","Zamknięcie i eksporty"],["/jpk","VAT i JPK"],["/tax-estimate","Prognoza B2B / CIT"],["/settings/team","Zespół i uprawnienia"],["/audit","Dziennik zmian"]]),
+ group("accounting","Zespół i księgowość",[["/accountant/portal","Portal księgowy"],["/accountant","Zamknięcie i eksporty"],["/jpk","VAT i JPK"],["/tax-estimate","PIT, ZUS i CIT · prognoza"],["/settings/team","Zespół i uprawnienia"],["/audit","Dziennik zmian"]]),
  group("settings","Ustawienia",[["/settings/companies","Firmy i rachunki"],["/settings/appearance","Wygląd"],["/settings/pdf-templates","Szablony PDF"],["/settings/currencies","Waluty i kursy NBP"],["/settings/integrations","API i integracje"],["/settings/health","Stan przetwarzania"],["/settings/account","Konto i bezpieczeństwo"],["/help","Pomoc i informacje prawne"]]),
 ];
 export function currentNavigation(pathname:string,groups=NAVIGATION) {
