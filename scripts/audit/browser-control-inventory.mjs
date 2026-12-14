@@ -40,15 +40,26 @@ export function recordBrowserScenario(metadata, name, details={}) {
 
 export async function auditHistoryAndKeyboard(page, publicPage, engine, first='/dashboard', second='/invoices') {
   const metadata={engine,viewport:page.viewportSize()};
+  // The heading is already present in the server HTML. Keep the error listeners
+  // attached and let the client finish its initial reads before each navigation.
+  const settled = async () => {
+    await page.waitForFunction(() => document.documentElement.dataset.uiReady === 'true');
+    await page.waitForLoadState('networkidle');
+  };
   await page.goto(first);await expect(page.locator('main h1').first()).toBeVisible();
+  await settled();
   const title=await page.locator('main h1').first().innerText();
   await page.reload();await expect(page.locator('main h1').first()).toHaveText(title);
+  await settled();
   recordBrowserScenario(metadata,'authenticated-refresh',{route:first});
   await page.goto(second);await expect(page.locator('main h1').first()).toBeVisible();
+  await settled();
   await page.goBack();await expect(page).toHaveURL(new RegExp(first+'(?:[?]|$)'));
   await expect(page.locator('main h1').first()).toHaveText(title);
+  await settled();
   await page.goForward();await expect(page).toHaveURL(new RegExp(second+'(?:[?]|$)'));
   await expect(page.locator('main h1').first()).toBeVisible();
+  await settled();
   recordBrowserScenario(metadata,'authenticated-back-forward',{routes:[first,second]});
   page=publicPage;
   await page.goto('/login');await expect(page.getByLabel('Adres e-mail')).toBeVisible();
