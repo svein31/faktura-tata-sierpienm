@@ -150,6 +150,38 @@ export async function browserChecks(base, db) {
     await page.goto('/dashboard');
     await expect(page.getByRole('heading', { name: 'Do załatwienia' })).toBeVisible();
     await expect(page.getByText('BROWSER/001').first()).toBeVisible();
+    const shortcuts = page.getByRole('navigation', { name: 'Skróty na pulpicie' });
+    for (const href of ['/invoices','/expenses','/documents','/finances','/tax-estimate','/accountant']) {
+      await expect(shortcuts.locator(`a[href="${href}"]`)).toBeVisible();
+    }
+    const tasks = page.getByRole('region', { name: 'Sprawy wymagające działania' });
+    await expect(tasks.getByRole('listitem')).toHaveCount(3);
+    await tasks.getByRole('button', { name: /Pokaż więcej/ }).click();
+    await expect(tasks.getByRole('listitem')).toHaveCount(8);
+    await tasks.getByRole('button', { name: 'Zwiń listę' }).click();
+    const categories = tasks.getByText('Wszystkie kategorie', { exact: true });
+    await categories.click();
+    await expect(tasks.getByRole('link', { name: /Szkice\s*32/ })).toBeVisible();
+    await categories.click();
+    const menu = page.getByRole('navigation', { name: 'Menu główne' });
+    const findPage = menu.getByRole('textbox', { name: 'Znajdź w menu' });
+    await findPage.fill('skladki');
+    await expect(menu.locator('a')).toHaveCount(1);
+    await expect(menu.locator('a')).toHaveAttribute('href','/tax-estimate');
+    await findPage.press('Escape');
+    await expect(findPage).toHaveValue('');
+    await expect(menu.locator('a[href="/analytics"]')).toBeVisible();
+    await findPage.fill('OCR');
+    await findPage.press('Enter');
+    await expect(page).toHaveURL(/\/documents$/);
+    await expect(findPage).toHaveValue('');
+    await expect(menu.locator('a[aria-current="page"]')).toHaveAttribute('href','/documents');
+    await page.setViewportSize({ width: 360, height: 800 });
+    const sectionMenu = page.getByRole('navigation', { name: 'Zakładki: Wydatki' });
+    await sectionMenu.locator('summary').click();
+    await expect(sectionMenu.locator('a[href="/cost-reviews"]')).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(sectionMenu).toBeHidden();
     await page.goto('/analytics');
     await expect(page.getByRole('main').getByRole('heading', { name: 'Analityka' })).toBeVisible();
     await page.getByRole('combobox', { name: 'Okres wykresu' }).click();
