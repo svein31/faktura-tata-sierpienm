@@ -255,6 +255,23 @@ export async function auditMobileExperience(base, storageState, fixture) {
       const email=page.getByRole('dialog'); await expect(email).toBeVisible(); await audit(page,'invoice email dialog');
       await email.getByRole('button',{name:'Zamknij',exact:true}).first().tap(); await expect(email).toHaveCount(0);
       page=await navigate(page,'/invoices/new'); activeTarget=page;
+      // The popovers ignore pointer events, so the generic control audit cannot
+      // tell whether their text fits between the edges of a phone screen.
+      const information=page.locator('main').getByRole('button',{name:'Informacja',exact:true});
+      await expect(information.first()).toBeVisible();
+      const bubble=page.getByRole('tooltip');
+      for(const trigger of await information.all()) {
+        await trigger.focus();
+        await expect(bubble).toBeVisible();
+        await expect.poll(()=>bubble.evaluate(element=>{
+          const rect=element.getBoundingClientRect();
+          return rect.left>=0 && rect.right<=document.documentElement.clientWidth;
+        })).toBe(true);
+        assert.deepEqual(await mobileLayoutDefects(page),[],'Invoice help must fit the viewport');
+        await trigger.press('Escape');
+        await expect(bubble).toHaveCount(0);
+      }
+      recordBrowserScenario({engine:engine.name,viewport:page.viewportSize()},'invoice-help-phone-focus-and-escape',{route:'/invoices/new',controls:await information.count()});
       await page.getByTitle('Skróty klawiszowe (Ctrl+S, Ctrl+Enter, Shift+Alt+N...)',{exact:true}).tap();
       const shortcuts=page.getByRole('dialog',{name:'Skróty klawiszowe',exact:true});
       await expect(shortcuts).toBeVisible(); await audit(page,'invoice shortcuts');
