@@ -22,6 +22,35 @@ export function Tooltip({
   const [open, setOpen] = React.useState(false);
   const containerRef = React.useRef<HTMLSpanElement>(null);
   const tooltipId = React.useId();
+  const panelRef = React.useRef<HTMLSpanElement>(null);
+
+  // Position the bubble itself inside the viewport, including while it fades
+  // out. Translating an oversized absolute box can leave scrollable overflow.
+  React.useLayoutEffect(() => {
+    const trigger = containerRef.current;
+    const panel = panelRef.current;
+    if (!open || !trigger || !panel) return;
+    const position = () => {
+      const rect = trigger.getBoundingClientRect();
+      const width = panel.offsetWidth;
+      const preferred = side === "left" ? rect.left - width - 8
+        : side === "right" ? rect.right + 8
+        : rect.left + (rect.width - width) / 2;
+      const right = document.documentElement.clientWidth - width - 8;
+      panel.style.left = Math.max(8, Math.min(preferred, right)) - rect.left + "px";
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(trigger);
+    observer.observe(panel);
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
+  }, [open, side]);
 
   React.useEffect(() => {
     const handleClickOutside = (e: MouseEvent | TouchEvent) => {
@@ -40,10 +69,10 @@ export function Tooltip({
   }, [open]);
 
   const sideClasses = {
-    top: "bottom-full left-1/2 -translate-x-1/2 mb-2",
-    bottom: "top-full left-1/2 -translate-x-1/2 mt-2",
-    left: "right-full top-1/2 -translate-y-1/2 mr-2",
-    right: "left-full top-1/2 -translate-y-1/2 ml-2",
+    top: "bottom-full mb-2",
+    bottom: "top-full mt-2",
+    left: "top-1/2 -translate-y-1/2",
+    right: "top-1/2 -translate-y-1/2",
   };
 
   return (
@@ -79,12 +108,13 @@ export function Tooltip({
       <AnimatePresence>
         {open && (
           <motion.span
+            ref={panelRef}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: reducedMotion ? 0 : 0.12 }}
             className={cn(
-              "pointer-events-none absolute z-50 w-max max-w-[260px] rounded-md border border-border bg-popover px-3 py-2 text-left text-xs font-normal leading-relaxed text-popover-foreground shadow-[var(--shadow-popup)]",
+              "pointer-events-none absolute z-50 w-max max-w-[min(260px,calc(100vw-16px))] [overflow-wrap:anywhere] rounded-md border border-border bg-popover px-3 py-2 text-left text-xs font-normal leading-relaxed text-popover-foreground shadow-[var(--shadow-popup)]",
               sideClasses[side],
               className
             )}
