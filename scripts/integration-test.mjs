@@ -207,6 +207,20 @@ try {
   }
   assert.ok(ready, 'Application must start');
   await auditSeoContracts(base);
+  async function checkHome(cookie, signedIn) {
+    const home = await fetch(base + '/', { headers: cookie ? { Cookie: cookie } : {}, redirect: 'manual' });
+    assert.match(home.headers.get('cache-control') || '', /no-store/, 'Session-dependent response must not be cached');
+    if (signedIn) {
+      assert.equal(home.status, 307, 'A verified session goes directly to the dashboard');
+      assert.equal(new URL(home.headers.get('location'), base).href, base + '/dashboard');
+      assert.doesNotMatch(await home.text(), /Faktury VAT online z KSeF/);
+    } else {
+      assert.equal(home.status, 200);
+      assert.match(await home.text(), /Faktury VAT online z KSeF/);
+    }
+  }
+  await checkHome(null, false);
+  await checkHome('auth_session=' + 'x'.repeat(43), false);
   // An expired session cookie must never bounce /login -> /dashboard -> /login.
   const staleCookie = 'auth_session=expired-session-token';
   for (const path of ['/login', '/register']) {
@@ -222,6 +236,7 @@ try {
   const b = await api('POST', '/api/auth/register', { name: 'Other', email: 'b@example.com', password: 'Integration123!', acceptTerms: true });
   assert.equal(a.res.status, 201, JSON.stringify(a.data)); assert.equal(b.res.status, 201, JSON.stringify(b.data));
   assert.ok(a.cookie); assert.ok(b.cookie);
+  await checkHome(a.cookie, true);
   assert.equal((await api('POST', '/api/invoices/send-email', {}, a.cookie)).res.status, 403, 'A new account cannot send externally before mailbox proof');
   for (const account of [a, b]) {
     const email = deliveredEmails.findLast(message => message.split('\n').some(line => line.trim() === `To: ${account.data.user.email}`));
@@ -236,6 +251,9 @@ try {
   }
   const login = await api('POST', '/api/auth/login', { email: 'a@example.com', password: 'Integration123!' });
   assert.equal(login.res.status, 200); assert.ok(login.cookie);
+  await checkHome(login.cookie, true);
+  await checkHome(null, false);
+  console.log('[integration] PASS guest, registration and login homepage redirects');
   // The broad integration scenario issues many documents; keep its owner unrestricted.
   // Free quota boundaries are covered by the dedicated quota tests.
   await db.subscription.create({ data: {
@@ -594,6 +612,8 @@ try {
   assert.notEqual(storedMfa.encryptedSecret, setupMfa.data.secret);
   assert.ok(!storedMfa.recoveryHashes.includes(enabledMfa.data.recoveryCodes[0]));
   assert.equal((await api('GET', '/api/data', undefined, login.cookie)).res.status, 401);
+  await checkHome(login.cookie, false);
+  await checkHome(a.cookie, true);
   assert.equal((await api('GET', '/api/data', undefined, a.cookie)).res.status, 200);
   const invite = await db.teamInvitation.create({ data: { companyId: company2.data.company.id, userId: b.data.user.id, email: credentials.email, role: 'viewer', token: 'mfa-invitation-fixture', expiresAt: new Date(Date.now() + 60000) } });
   const invitedLogin = await api('POST', '/api/invite/mfa-invitation-fixture', { password: credentials.password });
