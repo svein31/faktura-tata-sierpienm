@@ -193,3 +193,51 @@ test("merchant checkout requires exact outstanding amount, version, company, sta
   ])
     assert.equal(await check(patch), undefined);
 });
+test("local intent classifier recognises examples and abstains", () => {
+  const { classify } = require("../../src/lib/assistant/adviser.ts");
+  for (const [q, v] of Object.entries({
+    "Kto nie zapłacił?": "Termin",
+    "Jakich dokumentów brakuje?": "Brak dokumentu",
+    "Co podrożało?": "Koszty",
+    "Możliwe duplikaty": "Kontrola",
+    pogoda: undefined,
+  }))
+    assert.equal(classify(q), v);
+});
+test("scenario shifts receipts only and ignores those outside horizon", () => {
+  const { risk } = require("../../src/lib/assistant/adviser.ts");
+  const data = {
+    today: "2026-12-30",
+    calendar: [
+      { date: "2026-12-31", incoming: 100, outgoing: 0 },
+      { date: "2027-01-01", incoming: 0, outgoing: 101 },
+    ],
+  };
+  assert.equal(risk(data, 1, 0).first, "");
+  assert.equal(risk(data, 1, 7).first, "2027-01-01");
+  assert.equal(risk(data, 1, 7).minimum, -0.01);
+});
+test("portal history encrypts capability links and rejects invalid password and paths", async () => {
+  const { openList } = require("../../src/lib/portal-history.ts");
+  const password = "osobne haslo 2026",
+    id = "z".repeat(43);
+  const { seal } = await openList(password, null);
+  const raw = await seal([id]);
+  assert.ok(!raw.includes(id));
+  assert.notEqual(raw, await seal([id]));
+  assert.deepEqual((await openList(password, raw)).links, [id]);
+  await assert.rejects(openList(password + "a", raw));
+  await assert.rejects(seal(["../path"]));
+});
+test("native app only accepts production capture links", async () => {
+  const { captureLink } = await import("../../mobile-app/validate.js");
+  const ok = "https://fakturaprosto.pl/capture#" + "z".repeat(43);
+  assert.equal(captureLink(ok), ok);
+  for (const bad of [
+    ok.replace(".pl", ".pl.example"),
+    ok + "x",
+    ok.replace("https", "http"),
+    ok.replace("#", "?"),
+  ])
+    assert.equal(captureLink(bad), null);
+});

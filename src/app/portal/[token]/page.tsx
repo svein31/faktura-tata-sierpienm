@@ -1,5 +1,6 @@
 "use client";
 
+import { PortalHistory } from "@/components/portal-history";
 import * as React from "react";
 import { useParams } from "next/navigation";
 import {
@@ -34,6 +35,9 @@ export default function PortalDocumentPage() {
   const params = useParams();
   const token = params?.token as string;
 
+  return <PortalContent key={token} token={token} />;
+}
+function PortalContent({token}:{token:string}){
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [docType, setDocType] = React.useState<"invoice" | "offer" | null>(null);
@@ -174,6 +178,7 @@ export default function PortalDocumentPage() {
     <div className="min-h-screen bg-background px-4 py-8 font-sans text-foreground [overflow-wrap:anywhere]">
       <div style={{ minWidth: 0, maxWidth: "860px", margin: "0 auto" }}>
         
+        <PortalHistory token={token} />
         {offer && <section className="no-print" style={{ background: "white", color: "#0f172a", border: "1px solid #cbd5e1", borderRadius: 12, padding: 20, marginBottom: 20 }}>
           <h2 style={{ fontWeight: 700 }}>Decyzja dotycząca oferty · wersja {offer.version}</h2>
           {offer.status === "sent" ? <>

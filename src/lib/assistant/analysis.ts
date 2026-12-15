@@ -260,6 +260,15 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
     }));
   const overdueCosts = documents.filter(b => b.kind !== "sale" && b.due && isIsoCalendarDate(b.due) && b.due < today && b.gross > b.paid);
   const overdue = forecast.map(({currency})=>({currency,amount:overdueCosts.filter(b=>b.currency===currency).reduce((sum,b)=>sum+cents(b.gross)-cents(b.paid),0)/100}));
-  return { tips, forecast, overdue, unknown, documents: documents.length, matched: bank.filter((t) => !t.pending).length };
+  const days=new Map<string,{date:string,incoming:number,outgoing:number}>()
+  const until=addCalendarDays(today,90)
+  for(const d of documents){
+    if(d.currency!=="PLN"||!d.due||!isIsoCalendarDate(d.due)||d.due<today||d.due>until)continue
+    const row=days.get(d.due)??{date:d.due,incoming:0,outgoing:0}
+    row[d.kind==="sale"?"incoming":"outgoing"]+=cents(d.gross)-cents(d.paid)
+    days.set(d.due,row)
+  }
+  const calendar=Array.from(days.values())
+  return { calendar, tips, forecast, overdue, unknown, documents: documents.length, matched: bank.filter((t) => !t.pending).length };
 }
 export type Analysis = ReturnType<typeof inspect>;

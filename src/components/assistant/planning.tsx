@@ -2,12 +2,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Wallet, ClipboardCheck } from "lucide-react";
+import { Stress } from "./adviser"
 import { Filings } from "./filings"
 import { useLayoutPrefs } from "./layout";
 import type { Analysis } from "@/lib/assistant/analysis";
 import { cashPlan } from "@/lib/assistant/plan";
 const pln = (n: number) => n.toLocaleString("pl-PL", { style: "currency", currency: "PLN" });
-export function Planning({ data }: { data: Analysis & { limited: boolean } }) {
+export function Planning({ data }: { data: Analysis & { limited: boolean; today:string } }) {
   const [values, set] = useState(["", "", "", ""]);
   const { masked } = useLayoutPrefs();
   const plan = cashPlan(data, values);
@@ -46,6 +47,7 @@ export function Planning({ data }: { data: Analysis & { limited: boolean } }) {
                 Od salda odejmujemy rezerwy, zaległe koszty ({pln(plan[0].late)}) i koszty z terminem w danym
                 okresie. Prognoza z wpływami zakłada terminowe wpłaty.
               </p>
+              <Stress data={data} starting={plan[0].available+plan[0].cost}/>
               <div className="grid gap-3 lg:grid-cols-3" aria-live="polite">
                 {plan.map((p) => (
                   <div
