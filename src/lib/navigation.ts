@@ -15,9 +15,11 @@ export function currentNavigation(pathname:string,groups=NAVIGATION) {
  return groups.flatMap(group=>group.items.map(item=>({group,item}))).filter(({item})=>pathname===item.href||pathname.startsWith(item.href+"/")).sort((a,b)=>b.item.href.length-a.item.href.length)[0];
 }
 export function navigationForCompany(company?:Pick<CompanyProfile,"currentUserRole"|"currentUserPermissions">|null) {
- if(company?.currentUserRole!=="accountant")return NAVIGATION;
+ const item={href:"/dashboard/assistant",label:"Asystent firmy"};
+ const assistant=company?.currentUserRole==="owner"||company?.currentUserPermissions?.canExport?[item]:[];
+ if(company?.currentUserRole!=="accountant")return assistant.length?NAVIGATION.map(g=>g.id==="dashboard"?{...g,items:[...g.items,...assistant]}:g):NAVIGATION;
  const paths=new Set(["/accountant/portal","/invoices","/expenses","/documents","/cost-reviews","/finances","/accountant","/jpk","/tax-estimate","/audit","/ksef","/settings/account","/settings/companies","/settings/appearance","/help"]);
  if(company.currentUserPermissions?.canManageIntegrations)paths.add("/settings/integrations");
  if(company.currentUserPermissions?.canManageTeam)paths.add("/settings/team");
- return NAVIGATION.filter(g=>["dashboard","sales","expenses","accounting","settings"].includes(g.id)).map(g=>({...g,label:g.id==="dashboard"?"Pulpit księgowy":g.label,items:g.id==="dashboard"?[{href:"/accountant/portal",label:"Dokumenty do weryfikacji"}]:g.items.filter(i=>paths.has(i.href)&&i.href!=="/accountant/portal")})).filter(g=>g.items.length);
+ return NAVIGATION.filter(g=>["dashboard","sales","expenses","accounting","settings"].includes(g.id)).map(g=>({...g,label:g.id==="dashboard"?"Pulpit księgowy":g.label,items:g.id==="dashboard"?[{href:"/accountant/portal",label:"Dokumenty do weryfikacji"},...assistant]:g.items.filter(i=>paths.has(i.href)&&i.href!=="/accountant/portal")})).filter(g=>g.items.length);
 }
