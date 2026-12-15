@@ -23,6 +23,7 @@ export type Tip = {
   reason: string;
   href: string;
   action: string;
+  reminderId?: string;
   amount?: number;
   currency?: string;
 };
@@ -117,6 +118,7 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
               ? "Wpłata częściowa. Sprawdź saldo przed przypomnieniem."
               : "Sprawdź ostatnie wpłaty przed przypomnieniem."
             : "Sprawdź płatność za zakup.",
+        reminderId: b.kind === "sale" ? b.id : undefined,
         amount: (cents(b.gross) - cents(b.paid)) / 100,
         currency: b.currency,
         href,
@@ -125,6 +127,7 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
   }
   const costs = documents.filter((b) => b.kind !== "sale");
   const byVendor = group(costs, (b) => (b.party ? JSON.stringify([key(b.party), b.currency, b.category || ""]) : ""));
+  const recurring: Bill[] = [];
   for (const rows of byVendor.values()) {
     rows.sort((a, b) => a.date.localeCompare(b.date));
     if (rows.length < 3) continue;
@@ -135,6 +138,25 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
     const base = cents(prev.gross),
       delta = cents(last.gross) - base;
     const up = base > 0 && delta >= base * 0.1 && base === cents(old.gross);
+    if (monthly && age(today, last.date) <= 38 && last.category && last.category !== "inne") recurring.push(last);
+    const previous = rows
+      .slice(-7, -1)
+      .map((r) => cents(r.gross))
+      .sort((a, b) => a - b);
+    const midpoint = Math.floor(previous.length / 2);
+    const median = previous.length % 2 ? previous[midpoint] : (previous[midpoint - 1] + previous[midpoint]) / 2;
+    if (previous.length >= 4 && cents(last.gross) >= 2 * median && !up) {
+      tips.push({
+        kind: "Koszty",
+        title: last.party + " · nietypowa kwota",
+        reason:
+          "Wydatek jest co najmniej dwa razy wyższy od mediany ostatnich zakupów w tej kategorii u tego dostawcy. Porównaj liczbę pozycji i cenę.",
+        amount: last.gross,
+        currency: last.currency,
+        href: last.kind === "expense" ? "/expenses?expenseId=" + last.id : "/invoices/" + last.id,
+        action: "Otwórz dokument",
+      });
+    }
     if (monthly || up)
       tips.push({
         kind: "Koszty",
@@ -145,7 +167,7 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
               ? `Przy tej samej częstotliwości różnica wyniesie ${((delta * 12) / 100).toFixed(2)} ${last.currency} rocznie.`
               : "Porównaj zakres zakupów.")
           : "Trzy zakupy w odstępach około miesiąca. Sprawdź, czy nadal korzystasz z usługi.",
-        href: last.kind === "expense" ? "/expenses" : "/invoices/" + last.id,
+        href: last.kind === "expense" ? "/expenses?expenseId=" + last.id : "/invoices/" + last.id,
         action: "Porównaj koszty",
       });
     if (monthly && age(today, last.date) > 38 && age(today, last.date) < 75)
@@ -156,6 +178,23 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
         href: "/documents",
         action: "Dodaj dokument",
       });
+  }
+  for (const rows of group(recurring, (b) => JSON.stringify([b.category, b.currency])).values()) {
+    if (rows.length < 2) continue;
+    tips.push({
+      kind: "Koszty",
+      title: "Regularne opłaty w jednej kategorii · " + rows[0].category,
+      reason:
+        rows
+          .slice(0, 4)
+          .map((r) => r.party)
+          .join(", ") +
+        ". Sprawdź, czy zakres usług się nie pokrywa. Widoczna kwota to suma ostatnich opłat w tej grupie.",
+      amount: rows.reduce((n, r) => n + cents(r.gross), 0) / 100,
+      currency: rows[0].currency,
+      href: "/expenses",
+      action: "Porównaj dostawców",
+    });
   }
   const outgoing = bank.filter((t) => t.amount < 0 && /^[A-Z]{3}$/.test(t.currency));
   const amounts = group(

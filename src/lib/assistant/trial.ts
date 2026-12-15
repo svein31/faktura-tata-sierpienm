@@ -1,3 +1,4 @@
+import type { ImportRow } from "../contractor-import-fields";
 import { parseImportCsv } from "../csv-import";
 import { isIsoCalendarDate } from "../nbp";
 import { parseBankAmount } from "../banking/allocation";
@@ -15,7 +16,21 @@ export function trial(text: string, today: string, defaultKind: "sale" | "expens
   const gross = col("brutto", "wartość brutto", "kwota brutto", "suma brutto", "price_gross", "razem brutto");
   const date = col("data wystawienia", "data", "issue_date");
   const due = col("termin płatności", "payment_to"),
-    party = col("kontrahent", "nabywca", "buyer_name", "nazwa kontrahenta", "dostawca");
+    party =
+      defaultKind === "sale"
+        ? col("kontrahent", "nabywca", "buyer_name", "nazwa kontrahenta")
+        : col("kontrahent", "sprzedawca", "seller_name", "nazwa kontrahenta", "dostawca");
+  const prefix = defaultKind === "sale" ? "buyer_" : "seller_";
+  const nip = col(
+    "nip kontrahenta",
+    defaultKind === "sale" ? "nip nabywcy" : "nip sprzedawcy",
+    prefix + "tax_no",
+    prefix + "nip",
+  );
+  const street = col("ulica kontrahenta", prefix + "street"),
+    city = col("miasto kontrahenta", prefix + "city"),
+    postal = col("kod pocztowy kontrahenta", prefix + "post_code");
+  const contacts: ImportRow[] = [];
   const currency = col("waluta", "currency"),
     paid = col("zapłacono", "kwota zapłacona", "paid"),
     status = col("status", "status płatności");
@@ -53,6 +68,16 @@ export function trial(text: string, today: string, defaultKind: "sale" | "expens
       issues.push("Wiersz " + (i + 2) + " · sprawdź numer, daty, walutę, kwoty i status płatności.");
       return;
     }
+    if (r[nip] && r[party])
+      contacts.push({
+        name: r[party],
+        nip: r[nip],
+        street: r[street] || "",
+        city: r[city] || "",
+        postal: r[postal] || "",
+        email: "",
+        phone: "",
+      });
     valid.push({
       id: String(i),
       number: r[number],
@@ -65,5 +90,5 @@ export function trial(text: string, today: string, defaultKind: "sale" | "expens
       paid: value,
     });
   });
-  return { valid, issues, report: inspect(valid, [], today) };
+  return { valid, issues, contacts, report: inspect(valid, [], today) };
 }
