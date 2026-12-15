@@ -1,3 +1,4 @@
+import {claimCapture} from "@/lib/phone-capture";
 import { companyAccess, fenceCompanyWrite } from "@/lib/company-write";
 import { scanDocument } from "@/lib/document-safety";
 import { prisma } from "@/lib/db";
@@ -21,8 +22,14 @@ export async function GET(req: Request) {
 }
 export async function POST(req: Request) {
   try {
-    const user = await getSessionUser(); if (!user) throw new ApiError(401, "Nieautoryzowany.");
-    const companyId = await inboxAccess(user.id, new URL(req.url).searchParams.get("companyId"), true);
+    const token=req.headers.get("x-capture-code")
+    const capture=token?await claimCapture(token):null
+    const user = capture?{id:capture.userId}:await getSessionUser(); if (!user) throw new ApiError(401, "Nieautoryzowany.");
+    const companyId = capture?.companyId??await inboxAccess(user.id, new URL(req.url).searchParams.get("companyId"), true);
+    const received=async (id:string,duplicate:boolean)=>{
+      await prisma.workspaceCommand.updateMany({where:{id:capture!.id,action:"capture.used"},data:{result:{documentId:id,duplicate}}})
+      return json({received:true})
+    }
     // Bound the request before multipart parsing, including chunked requests.
     const reader = req.body?.getReader(); if (!reader) throw new ApiError(400, "Brak pliku.");
     const chunks: Uint8Array[] = []; let size = 0;
@@ -33,7 +40,7 @@ export async function POST(req: Request) {
     const file = form.get("file"); if (!(file instanceof File)) throw new ApiError(400, "Wybierz plik.");
     const bytes = Buffer.from(await file.arrayBuffer()), mimeType = documentMime(bytes), identity = documentIdentity(companyId, bytes);
     const existing = await prisma.expenseScan.findUnique({ where: { id: identity.id } });
-    if (existing) return json({ id: existing.id, duplicate: true });
+    if (existing) return capture?await received(existing.id,true):json({ id: existing.id, duplicate: true });
     const safety = await scanDocument(bytes);
     const count = await prisma.expenseScan.count({ where: { companyId, createdAt: { gte: new Date(Date.now() - 86400000) } } });
     if (count >= 100) throw new ApiError(429, "Osiągnięto dzienny limit 100 dokumentów firmy.");
@@ -52,9 +59,10 @@ export async function POST(req: Request) {
       ]);
       if (daily >= 100) throw new ApiError(429, "Dzienny limit firmy: 100 dokumentów.");
       if ((storage._sum.sizeBytes || 0) + bytes.length > 500 * 1024 * 1024) throw new ApiError(413, "Skrzynka osiągnęła limit 500 MB. Skontaktuj się z operatorem.");
-      await tx.expenseScan.create({ data: { ...identity, ...safety, companyId, userId: user.id, fileName: file.name.replace(/[\x00-\x1f/\\]/g, "_").slice(0, 200), mimeType, sizeBytes: bytes.length, imageData: `data:${mimeType};base64,${bytes.toString("base64")}`, captureSource: "upload", status: "needs_review", provider: "manual" } });
-      await recordAuditLog({ client: tx, companyId, userId: user.id, entityType: "expense_scan", entityId: identity.id, action: "document.uploaded", details: { sha256: identity.sha256, sizeBytes: bytes.length, mimeType } });
+      await tx.expenseScan.create({ data: { ...identity, ...safety, companyId, userId: user.id, fileName: file.name.replace(/[\x00-\x1f/\\]/g, "_").slice(0, 200), mimeType, sizeBytes: bytes.length, imageData: `data:${mimeType};base64,${bytes.toString("base64")}`, captureSource: capture?"phone":"upload", status: "needs_review", provider: "manual" } });
+      await recordAuditLog({ client: tx, companyId, userId: user.id, entityType: "expense_scan", entityId: identity.id, action: "document.uploaded", details: { viaPhone:!!capture,sha256: identity.sha256, sizeBytes: bytes.length, mimeType } });
     });
+    if(capture)return await received(identity.id,false)
     return json({ id: identity.id, duplicate: false, safetyStatus: safety.safetyStatus, safetyReason: safety.safetyReason }, { status: 201 });
   } catch (e) { return handleApiError(e); }
 }
