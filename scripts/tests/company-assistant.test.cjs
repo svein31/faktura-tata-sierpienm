@@ -117,3 +117,40 @@ test("statement feed only consumes configured HTTPS endpoints with company-owned
   await assert.rejects(readBankFeed(feed, ["444"]), /rachunku/);
   assert.equal(await readBankFeed(feed, ["123"]), xml);
 });
+test("trial chooses the correct party on exports containing buyer and seller and never sends financial fields to the catalog", () => {
+  const csv =
+    "Numer;Data;Brutto;Waluta;Zapłacono;buyer_name;buyer_tax_no;seller_name;seller_tax_no\nFV1;14.12.2026;100,05;PLN;10;Firma A;5260301706;Firma B;5250001003";
+  assert.deepEqual(trial(csv, today, "sale").contacts, [
+    { name: "Firma A", nip: "5260301706", street: "", city: "", postal: "", email: "", phone: "" },
+  ]);
+  assert.equal(trial(csv, today, "expense").contacts[0].name, "Firma B");
+});
+test("compares regular services only within one currency and category", () => {
+  const rows = ["X", "Y", "Z"].flatMap((p) =>
+    ["2026-10-10", "2026-11-10", "2026-12-10"].map((date, i) => ({
+      ...bill,
+      id: p + i,
+      number: p + i,
+      kind: "expense",
+      date,
+      gross: 100,
+      party: p,
+      category: "IT",
+      currency: p === "Z" ? "USD" : "PLN",
+    })),
+  );
+  const alerts = inspect(rows, [], today).tips.filter((t) => t.title.startsWith("Regularne opłaty"));
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].amount, 200);
+});
+test("anomaly threshold uses the two middle observations for an even sample", () => {
+  const costs = [40, 50, 100, 150, 155].map((gross, i) => ({
+    ...bill,
+    id: String(i),
+    number: String(i),
+    date: "2026-12-0" + (i + 1),
+    gross,
+    kind: "expense",
+  }));
+  assert.ok(inspect(costs, [], today).tips.some((t) => t.title.includes("nietypowa kwota")));
+});
