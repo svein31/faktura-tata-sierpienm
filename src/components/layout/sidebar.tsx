@@ -1,4 +1,5 @@
 "use client";
+import {useLayoutPrefs,shown} from "@/components/assistant/layout";
 import * as React from "react";
 import { lockBodyScroll } from "@/lib/overlay-scroll";
 import { containModalFocus } from "@/lib/overlay-focus";
@@ -38,6 +39,7 @@ const icons: Record<string, typeof FileText> = {
 };
 // This search runs locally and only on the current company’s navigation.
 const hints: Record<string, string> = {
+  "/dashboard/assistant":"prognoza przelewy koszty duplikaty próbny import csv",
   "/documents": "skan wgraj zdjęcie plik pdf import rachunek koszt",
   "/tax-estimate": "PIT ZUS składki podatek podatki ryczałt liniowy skala B2B",
   "/accountant": "księgowa księgowej miesiąc paczka eksport",
@@ -56,6 +58,7 @@ export function SidebarContent({ onNavigate, navLayoutId }: { onNavigate?: () =>
     user = useSessionUser(),
     company = useAppStore((s) => s.company),
     groups = navigationForCompany(company);
+  const {view}=useLayoutPrefs();
   const active = currentNavigation(pathname, groups);
   const [expanded, setExpanded] = React.useState<string | undefined>(active?.group.id);
   const [query, setQuery] = React.useState("");
@@ -80,7 +83,7 @@ export function SidebarContent({ onNavigate, navLayoutId }: { onNavigate?: () =>
           ),
         }))
         .filter((group) => group.items.length)
-    : groups;
+    : groups.map(g=>({...g,items:g.items.filter(i=>shown(view,i.href)||active?.item.href===i.href)})).filter(g=>g.items.length);
   const navigate = () => {
     setQuery("");
     setExpanded(active?.group.id);

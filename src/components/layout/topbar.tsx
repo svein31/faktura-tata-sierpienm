@@ -13,6 +13,7 @@ import { useToast } from "@/components/toast";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 
 const TITLES: Array<{ re: RegExp; title: string }> = [
+  { re: /^\/dashboard\/assistant/, title:"Asystent firmy" },
   { re: /^\/(dashboard)?$/, title: "Pulpit" },
   { re: /^\/advances/, title: "Proformy i zaliczki" },
   { re: /^\/recurring/, title: "Faktury cykliczne" },

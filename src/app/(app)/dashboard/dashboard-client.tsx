@@ -1,5 +1,8 @@
 "use client";
 
+import {ViewControls, AddMenu,useLayoutPrefs,shown} from "@/components/assistant/layout"
+import {useWorkspacePreference} from "@/lib/use-workspace-preference"
+import {navigationForCompany} from "@/lib/navigation"
 import * as React from "react";
 import Link from "next/link";
 import {
@@ -7,7 +10,7 @@ import {
   CalendarDays,
   Crown,
   Landmark,
-  Plus,
+  Star, Sparkles,
   RefreshCw,
   TrendingUp,
   FileText,
@@ -34,6 +37,7 @@ import { DashboardSkeleton } from "@/components/dashboard/dashboard-skeleton";
 const money = (amount: number, currency: string) => formatMoney(amount, currency as Parameters<typeof formatMoney>[1]);
 
 export default function DashboardClient({ initialOverview }: { initialOverview?: OverviewSeed }) {
+  const {masked,view}=useLayoutPrefs()
   const { data, error, companyId, reload } = useOverview(6, initialOverview);
   const company = useAppStore((s) => s.company);
   const ksef = useAppStore((s) => s.ksef);
@@ -107,16 +111,7 @@ export default function DashboardClient({ initialOverview }: { initialOverview?:
           >
             <RefreshCw aria-hidden="true" className="size-4" />
           </Button>
-          {canCreate && (
-            <Link
-              prefetch={false}
-              href="/invoices/new"
-              onClick={() => useAppStore.getState().setDraft(null, true)}
-              className="hidden md:inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
-            >
-              <Plus aria-hidden="true" className="size-4" /> Nowa faktura
-            </Link>
-          )}
+          <ViewControls/><AddMenu canCreate={canCreate} canExport={canExport}/>
         </div>
       </div>
       {data && showGuide && <OnboardingBanner key={companyId} savedDocument={savedDocument} />}
@@ -138,6 +133,7 @@ export default function DashboardClient({ initialOverview }: { initialOverview?:
           <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
             <QuickLinks canExport={canExport} canCreate={canCreate} />
             <div className="min-w-0 space-y-4 xl:col-start-2 xl:row-start-2">
+              {canExport&&shown(view,"/dashboard/assistant")&&<Link prefetch={false} href="/dashboard/assistant" className="surface-card flex items-center gap-3 bg-gradient-to-r from-primary/10 to-card p-4 hover:border-primary/40"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground"><Sparkles size={19}/></span><span className="min-w-0 flex-1"><strong className="block text-[15px]">Asystent firmy</strong><span className="text-[13px] text-muted-foreground">Sprawdź koszty, braki i prognozę</span></span><ArrowRight size={17}/></Link>}
               <Tasks data={data} />
               <details className="surface-card">
                 <summary className="cursor-pointer rounded-xl px-5 py-4 text-base font-semibold transition-colors hover:bg-muted/30 sm:px-6">
@@ -153,7 +149,7 @@ export default function DashboardClient({ initialOverview }: { initialOverview?:
                     >
                       <span className="min-w-0 [overflow-wrap:anywhere] font-medium">{inv.number}</span>
                       <span className="min-w-0 [overflow-wrap:anywhere] tabular-nums text-muted-foreground">
-                        {money(inv.gross || 0, inv.currency)}
+                        {masked?"••••":money(inv.gross || 0, inv.currency)}
                       </span>
                     </Link>
                   ))}
@@ -219,12 +215,12 @@ export default function DashboardClient({ initialOverview }: { initialOverview?:
                     <h2 className="font-medium">Przychód brutto · ten miesiąc</h2>
                   </div>
                   <p className="mt-3 [overflow-wrap:anywhere] text-3xl font-semibold tracking-tight tabular-nums text-foreground">
-                    {money(current?.gross || 0, currency)}
+                    {masked?"••••":money(current?.gross || 0, currency)}
                   </p>
                   <p className="mt-1 text-[13px] tabular-nums text-muted-foreground">
-                    Netto {money(current?.net || 0, currency)} · Liczba faktur: {current?.count || 0}
+                    Netto {masked?"••••":money(current?.net || 0, currency)} · Liczba faktur: {current?.count || 0}
                   </p>
-                  {comparison !== null && (
+                  {!masked && comparison !== null && (
                     <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                       {comparison >= 0 ? "+" : ""}
                       {comparison.toFixed(1)}% względem poprzedniego miesiąca
@@ -248,7 +244,7 @@ export default function DashboardClient({ initialOverview }: { initialOverview?:
                   ))}
                 </div>
               </div>
-              <DeferredRevenueChart months={data.months} currency={currency} />
+              {masked?<p className="my-8 text-sm text-muted-foreground">Kwoty ukryte na pulpicie i w asystencie.</p>:<DeferredRevenueChart months={data.months} currency={currency} />}
               <Link
                 prefetch={false}
                 href="/analytics"
@@ -283,7 +279,11 @@ export default function DashboardClient({ initialOverview }: { initialOverview?:
 }
 
 function QuickLinks({ canExport, canCreate }: { canExport: boolean; canCreate: boolean }) {
-  const links = [
+  const company=useAppStore(s=>s.company)
+  const {view}=useLayoutPrefs()
+  const {value}=useWorkspacePreference<string[]>("favorites")
+  const favorites=Array.isArray(value)?value:[]
+  const standard = [
     {
       href: "/invoices",
       title: "Faktury",
@@ -335,6 +335,9 @@ function QuickLinks({ canExport, canCreate }: { canExport: boolean; canCreate: b
         ]
       : []),
   ];
+  const custom=navigationForCompany(company).flatMap(g=>g.items).filter(i=>favorites.includes(i.href)&&!standard.some(s=>s.href===i.href)&&!["/dashboard","/dashboard/assistant"].includes(i.href)).map(i=>({title:i.label,href:i.href,hint:"Ulubione",icon:Star,color:"bg-primary/10 text-primary"}))
+  const links=[...standard,...custom].filter(i=>shown(view,i.href)).sort((a,b)=>Number(favorites.includes(b.href))-Number(favorites.includes(a.href)))
+  if(!links.length)return null
   return (
     <nav
       aria-label="Skróty na pulpicie"
@@ -361,6 +364,7 @@ function QuickLinks({ canExport, canCreate }: { canExport: boolean; canCreate: b
 }
 
 function Tasks({ data }: { data: Overview }) {
+  const {masked}=useLayoutPrefs();
   const { counts, actions, actionTotal } = data;
   const [expanded, setExpanded] = React.useState(false);
   const shown = expanded ? actions : actions.slice(0, 3);
@@ -404,10 +408,10 @@ function Tasks({ data }: { data: Overview }) {
                     className={`mt-0.5 size-[18px] shrink-0 ${action.priority === 0 ? "text-destructive" : overdue ? "text-finance-warning" : "text-primary"}`}
                   />
                   <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                    <span className="block text-sm font-semibold">{action.label}</span>
+                    <span className="block text-sm font-semibold">{masked&&action.kind==="Bank"?"Transakcja bankowa":action.label}</span>
                     <span className="mt-1 block text-[13px] leading-5 text-muted-foreground">
                       <span className={overdue ? "text-finance-warning" : ""}>{action.kind}</span> ·{" "}
-                      {overdue && /^Termin: \d{4}-\d{2}-\d{2}$/.test(action.detail)
+                      {masked&&action.kind==="Bank"?"Kwota ukryta":overdue && /^Termin: \d{4}-\d{2}-\d{2}$/.test(action.detail)
                         ? formatDate(action.detail.slice(8))
                         : action.detail}
                     </span>

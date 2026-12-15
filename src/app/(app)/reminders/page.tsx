@@ -24,7 +24,9 @@ export default function RemindersPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setData(null); setError(""); setRetry(null); setInvoiceId("");
+    setData(null); setError(""); setRetry(null);
+    const requested=new URLSearchParams(location.search).get("invoiceId")||"";
+    setInvoiceId(/^[a-f0-9]{24}$/i.test(requested)?requested:"");
     if (companyId) {
       fetch("/api/due-reminders?companyId=" + companyId, { signal: controller.signal })
         .then(async response => {
@@ -63,6 +65,7 @@ export default function RemindersPage() {
       {error && <p role="alert" className="break-words text-sm text-destructive">{error}</p>}
       <Card className="space-y-3 p-4">
         <Label htmlFor="reminder-invoice">Faktura sprzedaży</Label>
+        {invoiceId&&!available.some(i=>i.id===invoiceId)&&<p className="text-sm text-muted-foreground">Tej faktury nie ma na dostępnej liście. Sprawdź firmę i dokument przed ustawieniem przypomnienia.</p>}
         <Select id="reminder-invoice" aria-label="Faktura sprzedaży" value={invoiceId} onChange={event => setInvoiceId(event.target.value)} disabled={busy}>
           <option value="">Wybierz fakturę</option>
           {available.map(invoice => <option key={invoice.id} value={invoice.id}>{invoice.number} · termin {invoice.dueDate}</option>)}

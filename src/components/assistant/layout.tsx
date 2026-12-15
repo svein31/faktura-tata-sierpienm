@@ -1,0 +1,217 @@
+"use client";
+import { useEffect, useState, useContext, createContext, type ReactNode } from "react";
+import { SlidersHorizontal, EyeOff, Eye, RotateCcw, Plus } from "lucide-react";
+import Link from "next/link";
+import { useSessionUser } from "@/lib/session-context";
+import { useAppStore } from "@/lib/store";
+import { navigationForCompany } from "@/lib/navigation";
+import { Dialog } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+type Layout = { simple: boolean; hidden: string[] };
+const defaults: Layout = { simple: false, hidden: [] };
+const compact = [
+  "/dashboard",
+  "/dashboard/assistant",
+  "/invoices",
+  "/expenses",
+  "/documents",
+  "/finances",
+  "/tax-estimate",
+  "/accountant",
+  "/accountant/portal",
+  "/settings/account",
+  "/settings/companies",
+  "/settings/appearance",
+  "/help",
+];
+const essential = ["/dashboard", "/accountant/portal", "/settings/appearance", "/settings/account"];
+function readLayout(raw: unknown): Layout {
+  const v = raw as Layout;
+  return {
+    simple: v?.simple === true,
+    hidden: Array.isArray(v?.hidden)
+      ? v.hidden.filter((p) => typeof p === "string" && !essential.includes(p)).slice(0, 60)
+      : [],
+  };
+}
+const Context = createContext({
+  view: defaults,
+  masked: false,
+  undo: false,
+  save: (_next: Layout | null) => {},
+  toggle: () => {},
+  volatile: false,
+});
+export const useLayoutPrefs = () => useContext(Context);
+export const shown = (view: Layout, href: string) =>
+  essential.includes(href) || (!view.hidden.includes(href) && (!view.simple || compact.includes(href)));
+export function LayoutPrefs({ children }: { children: ReactNode }) {
+  const uid = useSessionUser().id,
+    id = useAppStore((s) => s.selectedCompanyId);
+  const key = "fp:layout:v1:" + uid + ":" + id;
+  const [state, set] = useState({ key: "", stack: [defaults], volatile: false });
+  const [masked, setMasked] = useState(false);
+  useEffect(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(key) || "[]");
+      set({
+        key,
+        stack: Array.isArray(raw) && raw.length ? raw.slice(-10).map(readLayout) : [defaults],
+        volatile: false,
+      });
+    } catch {
+      set({ key, stack: [defaults], volatile: true });
+    }
+  }, [key]);
+  const stack = key === state.key ? state.stack : [defaults];
+  const save = (value: Layout | null) => {
+    const next = value ? [...stack, value].slice(-10) : stack.length > 1 ? stack.slice(0, -1) : stack;
+    let volatile = false;
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      volatile = true;
+    }
+    set({ key, stack: next, volatile });
+  };
+  return (
+    <Context.Provider
+      value={{
+        view: stack.at(-1)!,
+        masked,
+        undo: stack.length > 1,
+        save,
+        toggle: () => setMasked((x) => !x),
+        volatile: state.volatile,
+      }}
+    >
+      {children}
+    </Context.Provider>
+  );
+}
+export function ViewControls() {
+  const company = useAppStore((s) => s.company);
+  const { view, save, undo, masked, toggle, volatile } = useLayoutPrefs();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        size="icon"
+        variant="outline"
+        aria-pressed={masked}
+        title={masked ? "Pokaż kwoty" : "Ukryj kwoty na pulpicie i w asystencie"}
+        aria-label={masked ? "Pokaż kwoty" : "Ukryj kwoty na pulpicie i w asystencie"}
+        onClick={toggle}
+      >
+        {masked ? <Eye size={16} /> : <EyeOff size={16} />}
+      </Button>
+      <Button
+        variant="outline"
+        size="icon"
+        title="Dostosuj widok"
+        aria-label="Dostosuj widok"
+        onClick={() => setOpen(true)}
+      >
+        <SlidersHorizontal size={16} />
+      </Button>
+      <Dialog
+        open={open}
+        title="Dostosuj widok"
+        onClose={() => setOpen(false)}
+        description="Zmiany dotyczą menu i skrótów tej firmy w tej przeglądarce. Wyszukiwarka nadal znajduje ukryte strony."
+      >
+        <div className="space-y-4 pb-2">
+          <div className="grid grid-cols-2 gap-2">
+            {["Prosty", "Zaawansowany"].map((label, i) => (
+              <Button
+                key={i}
+                variant={view.simple === !i ? "primary" : "outline"}
+                aria-pressed={view.simple === !i}
+                onClick={() => save({ ...view, simple: !i })}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Gwiazdka przy pozycji menu przypina ją do pulpitu. W trybie prostym widać tylko podstawowe moduły.
+          </p>
+          {navigationForCompany(company).map((g) => {
+            const items = g.items.filter(
+              (i) => !essential.includes(i.href) && (!view.simple || compact.includes(i.href)),
+            );
+            return items.length ? (
+              <fieldset key={g.id} className="grid gap-1 border-t pt-2 sm:grid-cols-2">
+                <legend className="pr-3 text-sm font-semibold">{g.label}</legend>
+                {items.map((i) => (
+                  <label key={i.href} className="flex min-h-10 items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-4 shrink-0 accent-primary"
+                      checked={shown(view, i.href)}
+                      onChange={(e) =>
+                        save({
+                          ...view,
+                          hidden: e.target.checked ? view.hidden.filter((p) => p !== i.href) : [...view.hidden, i.href],
+                        })
+                      }
+                    />
+                    {i.label}
+                  </label>
+                ))}
+              </fieldset>
+            ) : null;
+          })}
+          {volatile && <p role="status">Ustawienia są dostępne do odświeżenia strony.</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" disabled={!undo} onClick={() => save(null)}>
+              <RotateCcw size={15} /> Cofnij zmianę
+            </Button>
+            <Button variant="outline" onClick={() => save(defaults)}>
+              Przywróć domyślne
+            </Button>
+            <Button onClick={() => setOpen(false)}>Gotowe</Button>
+          </div>
+        </div>
+      </Dialog>
+    </>
+  );
+}
+export function AddMenu({ canCreate, canExport }: { canCreate: boolean; canExport: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (!canCreate && !canExport) return null;
+  const links = [
+    ...(canCreate
+      ? [
+          ["/invoices/new", "Nowa faktura"],
+          ["/contractors", "Kontrahent"],
+        ]
+      : []),
+    ["/documents", "Zdjęcie lub PDF"],
+    ["/expenses", "Wydatek"],
+  ];
+  return (
+    <>
+      <Button className="gap-1" onClick={() => setOpen(true)}>
+        <Plus size={16} /> Dodaj
+      </Button>
+      <Dialog open={open} title="Co chcesz dodać?" onClose={() => setOpen(false)}>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {links.map(([href, label]) => (
+            <Link
+              className="rounded-xl border p-4 text-sm font-medium hover:bg-muted"
+              key={href}
+              href={href}
+              onClick={() => {
+                if (href === "/invoices/new") useAppStore.getState().setDraft(null, true);
+                setOpen(false);
+              }}
+            >
+              {label} →
+            </Link>
+          ))}
+        </div>
+      </Dialog>
+    </>
+  );
+}

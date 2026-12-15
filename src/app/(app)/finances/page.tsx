@@ -1,4 +1,5 @@
 "use client";
+import {BankFeed} from "@/components/assistant/bank";
 import { PendingTransactions } from "@/components/banking/pending-transactions";
 import { TransferPack } from "@/components/banking/transfer-pack";
 import { isAccountingInvoice } from "@/lib/accountant-summary";
@@ -402,6 +403,7 @@ export default function FinancesPage() {
       >
         {step === "upload" ? (
           <div className="space-y-4 py-2 text-xs">
+            {selectedCompanyId&&<BankFeed key={selectedCompanyId} companyId={selectedCompanyId} disabled={importing||!!csvContent} receive={content=>{setBankFormat("camt053");setCsvContent(content);toast("info","Pobrano wyciąg","Przejdź do rozpoznawania transakcji.")}}/>}
             <div className="space-y-1.5">
               <Label>Wybierz bank (lub uniwersalny CSV)</Label>
               <Select value={bankFormat} onChange={(e) => setBankFormat(e.target.value)}>
@@ -432,6 +434,7 @@ export default function FinancesPage() {
           </div>
         ) : (
           <div className="space-y-4 py-2 text-xs">
+            {selectedCompanyId&&<BankFeed key={selectedCompanyId} companyId={selectedCompanyId} disabled={importing||!!csvContent} receive={content=>{setBankFormat("camt053");setCsvContent(content);toast("info","Pobrano wyciąg","Przejdź do rozpoznawania transakcji.")}}/>}
             <div className="flex items-center justify-between bg-primary/10 rounded-xl p-3 text-foreground">
               <span>
                 Wykryto operacje: <b>{matchedTransactions.length}</b>. Dopasowano do faktur:{" "}
