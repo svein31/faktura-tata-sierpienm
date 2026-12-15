@@ -133,7 +133,7 @@ export default function DashboardClient({ initialOverview }: { initialOverview?:
           <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
             <QuickLinks canExport={canExport} canCreate={canCreate} />
             <div className="min-w-0 space-y-4 xl:col-start-2 xl:row-start-2">
-              {canExport&&shown(view,"/dashboard/assistant")&&<Link prefetch={false} href="/dashboard/assistant" className="surface-card flex items-center gap-3 bg-gradient-to-r from-primary/10 to-card p-4 hover:border-primary/40"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground"><Sparkles size={19}/></span><span className="min-w-0 flex-1"><strong className="block text-[15px]">Asystent firmy</strong><span className="text-[13px] text-muted-foreground">Sprawdź koszty, braki i prognozę</span></span><ArrowRight size={17}/></Link>}
+              {canExport&&shown(view,"/dashboard/assistant")&&<Link prefetch={false} href="/dashboard/assistant" className="surface-card flex items-center gap-3 bg-gradient-to-r from-primary/10 to-card p-4 hover:border-primary/40"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground"><Sparkles size={19}/></span><span className="min-w-0 flex-1"><strong className="block text-[15px]">Asystent firmy</strong><span className="text-[13px] text-muted-foreground">Dostępne środki, koszty i zamknięcie miesiąca</span></span><ArrowRight size={17}/></Link>}
               <Tasks data={data} />
               <details className="surface-card">
                 <summary className="cursor-pointer rounded-xl px-5 py-4 text-base font-semibold transition-colors hover:bg-muted/30 sm:px-6">

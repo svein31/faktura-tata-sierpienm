@@ -258,6 +258,8 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
         return { days, incoming: incoming / 100, outgoing: outgoing / 100, net: (incoming - outgoing) / 100 };
       }),
     }));
-  return { tips, forecast, unknown, documents: documents.length, matched: bank.filter((t) => !t.pending).length };
+  const overdueCosts = documents.filter(b => b.kind !== "sale" && b.due && isIsoCalendarDate(b.due) && b.due < today && b.gross > b.paid);
+  const overdue = forecast.map(({currency})=>({currency,amount:overdueCosts.filter(b=>b.currency===currency).reduce((sum,b)=>sum+cents(b.gross)-cents(b.paid),0)/100}));
+  return { tips, forecast, overdue, unknown, documents: documents.length, matched: bank.filter((t) => !t.pending).length };
 }
 export type Analysis = ReturnType<typeof inspect>;

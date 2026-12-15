@@ -7,7 +7,7 @@ import { useAppStore } from "@/lib/store";
 import { navigationForCompany } from "@/lib/navigation";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-type Layout = { simple: boolean; hidden: string[] };
+type Layout = { simple: boolean; accounting?: boolean; hidden: string[] };
 const defaults: Layout = { simple: false, hidden: [] };
 const compact = [
   "/dashboard",
@@ -24,11 +24,13 @@ const compact = [
   "/settings/appearance",
   "/help",
 ];
+const office = [...compact.filter(path => path !== "/dashboard/assistant"), "/dashboard/assistant", "/ksef", "/audit", "/jpk", "/cost-reviews", "/calendar", "/settings/team"];
+const included = (view:Layout, href:string) => view.simple ? compact.includes(href) : !view.accounting || office.includes(href);
 const essential = ["/dashboard", "/accountant/portal", "/settings/appearance", "/settings/account"];
 function readLayout(raw: unknown): Layout {
   const v = raw as Layout;
   return {
-    simple: v?.simple === true,
+    simple: v?.simple === true, accounting: v?.accounting === true && !v?.simple,
     hidden: Array.isArray(v?.hidden)
       ? v.hidden.filter((p) => typeof p === "string" && !essential.includes(p)).slice(0, 60)
       : [],
@@ -44,7 +46,7 @@ const Context = createContext({
 });
 export const useLayoutPrefs = () => useContext(Context);
 export const shown = (view: Layout, href: string) =>
-  essential.includes(href) || (!view.hidden.includes(href) && (!view.simple || compact.includes(href)));
+  essential.includes(href) || (!view.hidden.includes(href) && included(view,href));
 export function LayoutPrefs({ children }: { children: ReactNode }) {
   const uid = useSessionUser().id,
     id = useAppStore((s) => s.selectedCompanyId);
@@ -121,24 +123,24 @@ export function ViewControls() {
         description="Zmiany dotyczą menu i skrótów tej firmy w tej przeglądarce. Wyszukiwarka nadal znajduje ukryte strony."
       >
         <div className="space-y-4 pb-2">
-          <div className="grid grid-cols-2 gap-2">
-            {["Prosty", "Zaawansowany"].map((label, i) => (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {["Prosty", "Biznes", "Księgowy"].map((label, i) => (
               <Button
                 key={i}
-                variant={view.simple === !i ? "primary" : "outline"}
-                aria-pressed={view.simple === !i}
-                onClick={() => save({ ...view, simple: !i })}
+                variant={(view.simple?0:view.accounting?2:1) === i ? "primary" : "outline"}
+                aria-pressed={(view.simple?0:view.accounting?2:1) === i}
+                onClick={() => save({ ...view, simple: i===0, accounting: i===2 })}
               >
                 {label}
               </Button>
             ))}
           </div>
           <p className="text-sm text-muted-foreground">
-            Gwiazdka przy pozycji menu przypina ją do pulpitu. W trybie prostym widać tylko podstawowe moduły.
+            {view.simple?"Podstawowe dokumenty, wydatki i rozliczenia.":view.accounting?"Dokumenty, KSeF, kontrole i zamknięcie miesiąca.":"Pełne menu firmy, w tym magazyn i projekty."} Zmiana widoku zachowuje uprawnienia. Gwiazdka przypina skrót do pulpitu.
           </p>
           {navigationForCompany(company).map((g) => {
             const items = g.items.filter(
-              (i) => !essential.includes(i.href) && (!view.simple || compact.includes(i.href)),
+              (i) => !essential.includes(i.href) && included(view,i.href),
             );
             return items.length ? (
               <fieldset key={g.id} className="grid gap-1 border-t pt-2 sm:grid-cols-2">

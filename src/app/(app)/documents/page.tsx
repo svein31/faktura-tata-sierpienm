@@ -19,6 +19,7 @@ export default function DocumentsPage() {
   const [fields, setFields] = React.useState<Record<string, string | number>>(empty);
   const [next, setNext] = React.useState<string | null>(null), [search, setSearch] = React.useState("");
   const [busy, setBusy] = React.useState(false), [loading, setLoading] = React.useState(false), [error, setError] = React.useState("");
+  const [inbox,setInbox]=React.useState<{id:string,address:string}>();
   const [message, setMessage] = React.useState(""), [ocrAvailable, setOcrAvailable] = React.useState(false);
   const [ocrReviewed, setOcrReviewed] = React.useState(false);
   const [lines, setLines] = React.useState<ReviewLine[]>([]);
@@ -31,7 +32,7 @@ export default function DocumentsPage() {
       const res = await fetch(`/api/documents?companyId=${companyId}&search=${encodeURIComponent(search)}${cursor ? `&cursor=${cursor}` : ""}`);
       const data = await res.json(); if (!res.ok) throw new Error(data.error);
       if (attempt !== generation.current) return;
-      setDocs(prev => cursor ? [...prev, ...data.documents] : data.documents); setNext(data.nextCursor); setOcrAvailable(data.ocrAvailable);
+      setDocs(prev => cursor ? [...prev, ...data.documents] : data.documents); setNext(data.nextCursor); setOcrAvailable(data.ocrAvailable); setInbox(data.inboxAddress?{id:companyId,address:data.inboxAddress}:undefined);
     } catch (e) { if (attempt === generation.current) setError(e instanceof Error ? e.message : "Nie udało się pobrać dokumentów."); }
     finally { if (attempt === generation.current) setLoading(false); }
   }, [companyId, search]);
@@ -111,6 +112,7 @@ export default function DocumentsPage() {
   };
   const immutable = selected?.status === "converted" || selected?.status === "rejected";
   return <div className="page space-y-4">
+    {inbox&&inbox.id===companyId&&<div className="surface-card p-4 text-sm break-words"><b>Adres do przesyłania faktur kosztowych</b><p className="select-all text-primary">{inbox.address}</p>Załączniki trafiają do sprawdzenia przed akceptacją kosztu.</div>}
     <PageHeader title="Skrzynka dokumentów" description="Dodaj oryginał, sprawdź dane i przekaż dokument do kosztów wybranej firmy." />
     {companyId && !selected && !busy && <Phone key={companyId} companyId={companyId} receive={async(id,dup)=>{setMessage(dup?"Ten dokument jest już w skrzynce.":"Zdjęcie z telefonu odebrane. Sprawdź dokument.");await load();if(scope.current===companyId)await open(id)}}/>}
     {!companyId && <p>Wybierz firmę, aby otworzyć skrzynkę.</p>}

@@ -1,3 +1,4 @@
+import {changes} from "@/lib/assistant/preflight"
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { ApiError, handleApiError, json, readJson, str } from "@/lib/api";
@@ -72,6 +73,10 @@ export async function POST(req: Request) {
       if (duplicate) issues.push({ code: "duplicate.number", severity: "error", message: "Ten numer ma już inny dokument: " + duplicate.number, href: "/invoices/" + duplicate.id });
     }
     if (objectId(body.contractorId) && Number.isFinite(totals.gross) && !input.correction) {
+      if (body.type !== "purchase" && !body.isProforma) {
+        const previous=await prisma.invoice.findMany({where:{sellerCompanyId:company.id,contractorId:body.contractorId,type:"sale",isCorrection:false,isProforma:false,currency:input.currency,issueDate:{lte:input.issueDate},status:{notIn:["draft","cancelled"]},...exclude},orderBy:[{issueDate:"desc"},{id:"desc"}],take:10,select:{lines:true,bankAccountId:true,issueDate:true,dueDate:true}})
+        issues.push(...changes(input,previous,body.paymentMethod==="transfer"?body.bankAccountId:undefined))
+      }
       const similar = await prisma.invoice.findMany({ where: { sellerCompanyId: company.id, contractorId: body.contractorId, issueDate: input.issueDate, currency: input.currency, totalGross: { gte: totals.gross - 0.005, lte: totals.gross + 0.005 }, status: { not: "cancelled" }, ...exclude }, select: { id: true, number: true }, take: 3 });
       for (const candidate of similar) issues.push({ code: "duplicate.possible:" + candidate.id, severity: "warning", message: "Możliwy duplikat: " + candidate.number + ". Ten sam nabywca, dzień, waluta i kwota. Sprawdź, czy to odrębna sprzedaż.", href: "/invoices/" + candidate.id });
     }

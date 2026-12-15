@@ -5,6 +5,7 @@ import { useState, useRef } from "react";
 import { trial } from "@/lib/assistant/trial";
 import { warsawDate } from "@/lib/scheduling";
 import { Report } from "./report";
+import {Archive} from "./archive"
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 export function Trial() {
@@ -38,7 +39,7 @@ export function Trial() {
       <section className="surface-card space-y-4 p-5 text-sm">
         <h2 className="text-lg font-semibold">Sprawdź dane z innego programu</h2>
         <p>
-          Analiza odbywa się w przeglądarce. Plik nie trafia na serwer. Nic nie zapisze się w rozliczeniach ani nie
+          Analiza odbywa się w przeglądarce. Oryginał pliku pozostaje na urządzeniu. Nic nie zapisze się w rozliczeniach ani nie
           zostanie wysłane do KSeF lub klientów.
         </p>
         <p className="text-muted-foreground">
@@ -98,6 +99,7 @@ export function Trial() {
           </div>
         )}
       </section>
+      <Archive rows={result?.valid??[]} />
       {result && <Report key={seq.current} data={result.report} trial />}
       <div className="surface-card space-y-2 p-5 text-sm">
         <h2 className="font-semibold">Przenieś dane na stałe</h2>
@@ -159,7 +161,7 @@ function Contacts({ rows }: { rows: ImportRow[] }) {
         <>
           <p>
             Po kliknięciu „Sprawdź w kartotece” wyślesz na serwer nazwy, NIP i adresy kontrahentów do porównania z
-            kartoteką firmy <strong>{company.companyName}</strong>. Kwoty i dokumenty pozostaną w przeglądarce.
+            kartoteką firmy <strong>{company.companyName}</strong>. Import kontaktów nie przesyła kwot ani faktur.
           </p>
           {!results ? (
             <Button variant="outline" disabled={busy} onClick={() => send("preview")}>
