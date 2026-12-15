@@ -265,6 +265,36 @@ try {
       await page.getByRole("button", { name: "Próba z CSV" }).click();
       await page.getByLabel("Próbny import CSV").setInputFiles("public/proba-faktur.csv");
       await expect(page.getByText(/Rozpoznane wiersze · 2/)).toBeVisible();
+      const original = await db.contractor.count({ where: { companyId } });
+      const catalogPosts = [];
+      page.on("request", (r) => {
+        if (r.url().endsWith("/api/contractors/import")) catalogPosts.push(r.postDataJSON());
+      });
+      await page.getByLabel("Próbny import CSV").setInputFiles({
+        name: "faktury.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from(
+          "Numer;Data;Termin płatności;Brutto;Waluta;Zapłacono;Kontrahent;NIP kontrahenta;Ulica kontrahenta;Miasto kontrahenta;Kod pocztowy kontrahenta\nA;2025-01-03;2025-01-20;250;PLN;0;Test CSV;1234563218;Testowa 1;Poznań;60-001\nB;2025-01-05;2025-01-15;100;PLN;0;Test CSV;1234563218;Testowa 1;Poznań;60-001",
+        ),
+      });
+      await page.getByRole("button", { name: "Przejrzyj po kolei" }).click();
+      await page.getByRole("button", { name: "Następna", exact: true }).click();
+      await expect(page.getByText("2 z 2", { exact: true })).toBeVisible();
+      await page.getByText("Przenieś kontrahentów z tego pliku").click();
+      assert.equal(catalogPosts.length, 0);
+      await page.getByRole("button", { name: "Sprawdź w kartotece" }).click();
+      await page
+        .getByRole("checkbox", { name: /Test CSV/ })
+        .first()
+        .check({ timeout: 8000 });
+      assert.equal(await db.contractor.count({ where: { companyId } }), original);
+      assert.equal(catalogPosts.length, 1);
+      assert.equal(catalogPosts[0].action, "preview");
+      assert.ok(!JSON.stringify(catalogPosts[0]).includes("250"));
+      await page.getByRole("button", { name: "Zapisz wybranych (1)" }).click();
+      await expect(page.getByText(/Dodano do kartoteki · 1/)).toBeVisible();
+      assert.equal(await db.contractor.count({ where: { companyId } }), original + 1);
+      assert.equal(await db.invoice.count({ where: { sellerCompanyId: companyId } }), 1);
     }
     if (name === "documents") {
       let value;
