@@ -71,3 +71,125 @@ test("preflight checks repeated prices and VAT against comparable units only", (
   assert.deepEqual(changes(next, past.slice(1), "new"), []);
   assert.deepEqual(changes({ ...next, correction: true }, past, "new"), []);
 });
+const { reconcile } = require("../../src/lib/banking/reconciliation.ts");
+const { exactReceipts } = require("../../src/lib/banking/automatic.ts");
+const { ordersFrom } = require("../../src/lib/assistant/shops.ts");
+const { localPhone, recipientKey } = require("../../src/lib/assistant/sms.ts");
+const { checkoutLink } = require("../../src/lib/assistant/checkout.ts");
+test("bank automation requires unique external ID, exact match, invoice number and NIP", () => {
+  const tx = {
+    date: "2026-03-20",
+    title: "FV/22/2026 5260301706",
+    currency: "PLN",
+    amount: 123,
+    senderName: "Firma",
+    accountIban: "PL1",
+    externalReference: "123",
+  };
+  const candidate = {
+    id: "i",
+    kind: "invoice",
+    number: "FV/22/2026",
+    currency: "PLN",
+    paidAmount: 0,
+    totalGross: 123,
+    contractorNip: "5260301706",
+    documentRevision: "1",
+    type: "sale",
+  };
+  const match = (t, c = [candidate]) => exactReceipts(reconcile(t, c));
+  assert.equal(match([tx]).length, 1);
+  for (const patch of [
+    { externalReference: "" },
+    { amount: 100 },
+    { reversal: true },
+    { title: "FV/22/2026" },
+    { currency: "EUR" },
+  ])
+    assert.equal(match([{ ...tx, ...patch }]).length, 0);
+  assert.equal(match([tx, tx]).length, 0);
+  assert.equal(match([tx], [candidate, { ...candidate, id: "b" }]).length, 0);
+});
+test("order previews validate money, reject canceled orders and expose no buyer information", () => {
+  const serialized = [{ number: "1", currency: "EUR", total: "33.50", email: "private" }];
+  assert.deepEqual(ordersFrom("WooCommerce", serialized), [
+    { number: "WooCommerce/1", currency: "EUR", amount: 33.5 },
+  ]);
+  assert.deepEqual(
+    ordersFrom("Allegro", {
+      checkoutForms: [{ id: "abc", summary: { totalToPay: { amount: "22.00", currency: "PLN" } } }],
+    })[0].amount,
+    22,
+  );
+  assert.deepEqual(
+    ordersFrom("Shopify", {
+      data: {
+        orders: {
+          nodes: [
+            {
+              name: "#3",
+              cancelledAt: "2026-01-02",
+              currentTotalPriceSet: { shopMoney: { amount: "50.00", currencyCode: "PLN" } },
+            },
+          ],
+        },
+      },
+    }),
+    [],
+  );
+  assert.equal(
+    ordersFrom("BaseLinker", {
+      orders: [
+        {
+          order_id: 11,
+          currency: "PLN",
+          products: [{ price_brutto: 12.34, quantity: 2 }],
+          delivery_price: "2.00",
+        },
+      ],
+    })[0].amount,
+    26.68,
+  );
+});
+test("SMS recipients are bound to a single contact and number", () => {
+  assert.equal(localPhone("+48 500-000-001"), "48500000001");
+  assert.equal(localPhone("500000001,500000002"), "");
+  assert.notEqual(recipientKey("1", "48500000001"), recipientKey("2", "48500000001"));
+});
+test("merchant checkout requires exact outstanding amount, version, company, status and host", async () => {
+  const inv = {
+    id: "i",
+    sellerCompanyId: "c",
+    userId: "u",
+    type: "sale",
+    version: 2,
+    issuedAt: new Date(),
+    status: "issued",
+    totalGross: 123,
+    paidAmount: 23,
+    currency: "PLN",
+  };
+  const cfg = JSON.stringify({ c: { readKey: "synthetic", sessions: { i: "cs_test_abc" }, ownerId: "u" } });
+  const data = {
+    id: "cs_test_abc",
+    mode: "payment",
+    currency: "pln",
+    amount_total: 10000,
+    metadata: { invoiceId: "i", companyId: "c", version: "2" },
+    payment_status: "unpaid",
+    status: "open",
+    expires_at: Date.now() / 1000 + 120,
+    url: "https://checkout.stripe.com/c/pay/cs_test_abc",
+  };
+  const check = (patch) => checkoutLink(inv, cfg, async () => Response.json({ ...data, ...patch }));
+  assert.equal((await check({})).amount, 100);
+  for (const patch of [
+    { metadata: {} },
+    { url: "https://invalid.example/c/pay/x" },
+    { expires_at: 1 },
+    { amount_total: 99 },
+    { payment_status: "paid" },
+    { status: "expired" },
+  ])
+    assert.equal(await check(patch), undefined);
+});

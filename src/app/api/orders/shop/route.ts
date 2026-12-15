@@ -1,0 +1,25 @@
+import { getSessionUser } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { ApiError, json, handleApiError } from "@/lib/api";
+import { companyAccess } from "@/lib/company-write";
+import { sources, collectOrders } from "@/lib/assistant/shops";
+export async function GET(req: Request) {
+  try {
+    const user = await getSessionUser();
+    if (!user) throw new ApiError(401, "Zaloguj się.");
+    const params = new URL(req.url).searchParams;
+    const { company } = await companyAccess(prisma, user.id, params.get("companyId"), "canManageIntegrations");
+    await companyAccess(prisma, user.id, company.id, "canIssueInvoices");
+    const list = sources(company.id),
+      name = params.get("shop");
+    if (!name) return json({ list });
+    const shop = list.find((k) => k === name);
+    if (!shop) throw new ApiError(404, "Brak połączenia.");
+    const orders = await collectOrders(shop, company.id);
+    await companyAccess(prisma, user.id, company.id, "canManageIntegrations");
+    await companyAccess(prisma, user.id, company.id, "canIssueInvoices");
+    return json({ orders });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}

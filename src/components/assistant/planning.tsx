@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Wallet, ClipboardCheck } from "lucide-react";
+import { Filings } from "./filings"
 import { useLayoutPrefs } from "./layout";
 import type { Analysis } from "@/lib/assistant/analysis";
 import { cashPlan } from "@/lib/assistant/plan";
@@ -175,6 +176,7 @@ export function MonthCheck({ id, today }: { id: string; today: string }) {
           <Link className="inline-block font-semibold text-primary" href={"/accountant?month=" + month}>
             Przejdź do rozliczenia →
           </Link>
+          <Filings key={month} month={month} />
         </>
       ) : (
         <p role="status">{error || (month ? "Sprawdzam okres…" : "Wybierz miesiąc.")}</p>

@@ -14,7 +14,8 @@ export function reconcile(transactions: StatementTransaction[], candidates: Reco
     const matches = availableCandidates.filter(c => !tx.reversal && amount > 0 && (c.kind !== "expense" || amount >= cents(c.totalGross) - cents(c.paidAmount)) && c.currency === tx.currency && c.type === (tx.amount > 0 ? "sale" : "purchase") && c.totalGross > c.paidAmount).map(c => {
       const remaining = cents(c.totalGross) - cents(c.paidAmount);
       const number = includesNumber(tx.title, c.number);
-      const nip = !!c.contractorNip && c.contractorNip.replace(/\D/g, "").length === 10 && new RegExp("(^|\\D)" + c.contractorNip.replace(/\D/g, "") + "(?=$|\\D)").test(text.replace(/[ -]/g, ""));
+      const digits=c.contractorNip?.replace(/\D/g,"")||"";
+      const nip=digits.length===10 && new RegExp("(^|\\D)"+digits.split("").join("[ -]?")+"(?=$|\\D)").test(text);
       const signals = [number && "number", nip && "nip", amount === remaining && "amount", amount > remaining && "overpayment"].filter(Boolean) as string[];
       // An invoice number can identify a partial payment. NIP alone needs an exact amount.
       const score = number ? (amount === remaining ? 100 : amount > remaining ? 95 : 90) : nip && amount === remaining ? 80 : 0;

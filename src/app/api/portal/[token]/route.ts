@@ -1,3 +1,4 @@
+import {checkoutLink} from "@/lib/assistant/checkout"
 import { portalDocument } from "@/lib/portal-document";
 import { prisma } from "@/lib/db";
 import { json, handleApiError } from "@/lib/api";
@@ -46,6 +47,7 @@ export async function GET(_req: Request, context: RouteContext) {
 
       return json({
         type: "invoice",
+        checkout:await checkoutLink(invoice),
         document: portalDocument({ ...invoiceToDto(invoice) }),
         seller: {
           name: sellerName,

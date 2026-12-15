@@ -1,5 +1,6 @@
 "use client";
 
+import { ShopOrders } from "@/components/assistant/shops";
 import { SummaryCurrency } from "@/components/summary-currency";
 import * as React from "react";
 import { useRouter } from "next/navigation";
@@ -298,6 +299,9 @@ export default function OrdersPage() {
         }
       />
 
+      {scope!=="legacy"&&<ShopOrders key={scope} companyId={scope} used={orders.map(o=>o.number)} pick={o=>{
+        resetForm();setFormContractorId("");setFormNumber(o.number);setFormTitle("Zamówienie "+o.number);setFormCurrency(o.currency);setFormTotalGross(o.amount.toFixed(2));setFormHourlyRate("0");setModalOpen(true);
+      }}/>}
       {/* Karty podsumowujące */}
       <div className="grid gap-4 sm:grid-cols-3">
         <Card className="p-4 bg-card  border-border/70">
