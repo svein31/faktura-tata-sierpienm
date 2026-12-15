@@ -22,10 +22,12 @@ function Entry({ token }: { token: string }) {
                 d.status
               ] || "oferta"
             : (
-                { paid: "opłacona", partial: "częściowo opłacona", unpaid: "nieopłacona" } as Record<
-                  string,
-                  string
-                >
+                {
+                  paid: "opłacona",
+                  partially_paid: "częściowo opłacona",
+                  overdue: "po terminie",
+                  unpaid: "nieopłacona",
+                } as Record<string, string>
               )[d.paymentStatus] || "faktura";
         set(d.number + " · " + d.totalGross + " " + d.currency + " · " + status);
       })

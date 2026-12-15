@@ -172,6 +172,7 @@ test("merchant checkout requires exact outstanding amount, version, company, sta
   const cfg = JSON.stringify({ c: { readKey: "synthetic", sessions: { i: "cs_test_abc" }, ownerId: "u" } });
   const data = {
     id: "cs_test_abc",
+    livemode: false,
     mode: "payment",
     currency: "pln",
     amount_total: 10000,
@@ -186,6 +187,8 @@ test("merchant checkout requires exact outstanding amount, version, company, sta
   for (const patch of [
     { metadata: {} },
     { url: "https://invalid.example/c/pay/x" },
+    { url: "https://checkout.stripe.com/c/pay/cs_live_other" },
+    { livemode: true },
     { expires_at: 1 },
     { amount_total: 99 },
     { payment_status: "paid" },
@@ -265,4 +268,20 @@ test("monthly report separates currencies and periods, skips unresolved bills, p
   assert.equal(data.months[0].rows[0].cost, 10023);
   assert.equal(data.months[0].rows[1].late, 5023);
   assert.equal(data.subscriptions[0].annual, 120276);
+});
+test("assistant separates unpaid customers from own bills and narrows duplicate and cost queries", () => {
+  const { matchingTips } = require("../../src/lib/assistant/adviser.ts");
+  const data = inspect([bill, { ...bill, id: "sale", kind: "sale", number: "S-1" }], [], "2026-01-19");
+  const customers = matchingTips(data.tips, "Kto nie zapłacił?");
+  assert.equal(customers.length, 1);
+  assert.equal(customers[0].party, "Acme");
+  assert.equal(customers[0].reminderId, "sale");
+  assert.equal(
+    matchingTips([{ kind: "Koszty" }, { kind: "Koszty", signal: "rising" }], "Co podrożało?").length,
+    1,
+  );
+  assert.equal(
+    matchingTips([{ kind: "Kontrola" }, { kind: "Kontrola", signal: "duplicate" }], "Możliwe duplikaty").length,
+    1,
+  );
 });

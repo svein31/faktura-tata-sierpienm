@@ -1,4 +1,4 @@
-import type { Analysis } from "./analysis";
+import type { Analysis, Tip } from "./analysis";
 import { addCalendarDays } from "../scheduling";
 const intents = {
   Termin: [
@@ -85,4 +85,16 @@ export function risk(
     }
   }
   return { first, day, minimum: low / 100 };
+}
+
+export function matchingTips(tips: Tip[], question: string) {
+  const topic = classify(question);
+  const q = question.toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/\p{M}/gu, "");
+  return tips.filter((t) => {
+    if (t.kind !== topic) return false;
+    if (topic === "Termin" && /(kto|zaplacil|dluzni|naleznos|wplat)/.test(q)) return !!t.reminderId;
+    if (topic === "Koszty" && /(podroz|wzros|wzrost|drozej)/.test(q)) return t.signal === "rising";
+    if (topic === "Kontrola" && /(duplik|powtor)/.test(q)) return t.signal === "duplicate";
+    return true;
+  });
 }

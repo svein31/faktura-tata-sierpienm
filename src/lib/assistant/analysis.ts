@@ -30,6 +30,8 @@ export type Tip = {
   reason: string;
   href: string;
   action: string;
+  party?: string;
+  signal?: "rising" | "duplicate";
   reminderId?: string;
   amount?: number;
   currency?: string;
@@ -69,6 +71,7 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
     if (before) {
       tips.push({
         kind: "Kontrola",
+        signal: "duplicate",
         title: "Możliwy duplikat · " + b.number,
         reason:
           "Identyfikator KSeF lub dane dokumentu powtarzają się. W prognozie uwzględniono tylko pierwszy wpis.",
@@ -125,6 +128,7 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
     if (b.due < today)
       tips.push({
         kind: "Termin",
+        party: b.party,
         title:
           b.number +
           " · " +
@@ -191,6 +195,7 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
     if (monthly || up)
       tips.push({
         kind: "Koszty",
+        signal: up ? "rising" : undefined,
         title: last.party + (up ? " · wyższy wydatek" : " · regularny wydatek"),
         reason: up
           ? `Kwota wzrosła z ${prev.gross.toFixed(2)} do ${last.gross.toFixed(2)} ${last.currency}. ` +
@@ -258,6 +263,7 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
       if (age(t.date, rows[i - 1].date) <= 3)
         tips.unshift({
           kind: "Kontrola",
+          signal: "duplicate",
           title: "Podobne przelewy · " + t.party,
           reason:
             "Ta sama kwota i odbiorca " +

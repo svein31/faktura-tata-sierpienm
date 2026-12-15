@@ -96,12 +96,18 @@ try {
     },
   });
   const date = new Date(Date.now() - 86400000 * 10).toISOString().slice(0, 10);
+  const portalToken = randomBytes(32).toString("base64url");
+  const mailSecret = randomBytes(32).toString("hex");
+  env.FP_INBOXES = JSON.stringify({
+    [company.id]: { address: "koszty@example.invalid", token: mailSecret, ownerId: owner.id, ocr: false },
+  });
   const invoice = await db.invoice.create({
     data: {
       userId: owner.id,
       sellerCompanyId: company.id,
       contractorId: buyer.id,
       number: "FV/09/1",
+      shareToken: portalToken,
       type: "sale",
       status: "issued",
       documentStatus: "issued",
@@ -167,7 +173,11 @@ try {
   )[1];
   await context.addCookies([
     { name: "auth_session", value: owner.token, url: base },
-    { name: "fakturo_consent", value: encodeURIComponent(JSON.stringify({ version, analytics: false })), url: base },
+    {
+      name: "fakturo_consent",
+      value: encodeURIComponent(JSON.stringify({ version, analytics: false })),
+      url: base,
+    },
   ]);
   const page = await context.newPage();
 
@@ -179,6 +189,7 @@ try {
     month = date.slice(0, 7);
   const assistant = "/api/assistant?companyId=" + companyId;
   await api(other, assistant, null, 403);
+  await api(other, "/api/assistant/archive?companyId=" + companyId, null, 403);
   const report = await api(owner, assistant);
   assert.equal(report.documents, 2);
   const cp = "/api/accountant/checkpoint";
@@ -215,7 +226,10 @@ try {
     });
   };
   const expired = await generate();
-  await db.workspaceCommand.update({ where: { id: expired.id }, data: { createdAt: new Date(Date.now() - 181000) } });
+  await db.workspaceCommand.update({
+    where: { id: expired.id },
+    data: { createdAt: new Date(Date.now() - 181000) },
+  });
   assert.equal((await upload(expired.token)).status, 410);
   const code = await generate();
   const receipts = await Promise.all([upload(code.token), upload(code.token)]);
@@ -246,10 +260,10 @@ try {
     await page.setViewportSize({ width: 1280, height: 940 });
     if (name === "dashboard") {
       await page.getByRole("button", { name: "Dostosuj widok" }).first().click();
-      await page.getByText("Układ pulpitu",{exact:true}).click()
-      await page.getByRole("button",{name:"W dół · Skróty"}).click()
-      await page.getByRole("button",{name:"Pełna szerokość · Przychody"}).click()
-      await page.getByText("Przywróć układ pulpitu",{exact:true}).click()
+      await page.getByText("Układ pulpitu", { exact: true }).click();
+      await page.getByRole("button", { name: "W dół · Skróty" }).click();
+      await page.getByRole("button", { name: "Pełna szerokość · Przychody" }).click();
+      await page.getByText("Przywróć układ pulpitu", { exact: true }).click();
       await page.getByRole("button", { name: "Prosty", exact: true }).click();
       await page.getByRole("button", { name: "Gotowe", exact: true }).click();
       await page.reload();
@@ -266,21 +280,22 @@ try {
     }
     if (name === "assistant") {
       await expect(page.getByText("Prognoza przepływów")).toBeVisible();
-      await page.getByRole("button",{name:"Kto nie zapłacił?"}).click()
-      await expect(page.getByText(/Termin · .*w bieżącym zestawieniu/)).toBeVisible()
-      for(const field of ["Saldo konta","VAT","PIT lub CIT","ZUS"])await page.getByLabel(field+" · zł",{exact:true}).fill("100")
-      await page.getByLabel("Opóźnienie wpływów").selectOption("7")
-      await expect(page.getByText(/Pierwszy niedobór/)).toBeVisible()
-      await page.getByText("Raport miesięczny i stałe opłaty").click()
-      await expect(page.getByText("Które opłaty nadal są potrzebne?")).toBeVisible()
+      await page.getByRole("button", { name: "Kto nie zapłacił?" }).click();
+      await expect(page.getByText(/Termin · .*w bieżącym zestawieniu/)).toBeVisible();
+      for (const field of ["Saldo konta", "VAT", "PIT lub CIT", "ZUS"])
+        await page.getByLabel(field + " · zł", { exact: true }).fill("100");
+      await page.getByLabel("Opóźnienie wpływów").selectOption("7");
+      await expect(page.getByText(/Pierwszy niedobór/)).toBeVisible();
+      await page.getByText("Raport miesięczny i stałe opłaty").click();
+      await expect(page.getByText("Które opłaty nadal są potrzebne?")).toBeVisible();
       await page.getByRole("button", { name: "Próba z CSV" }).click();
       await page.getByLabel("Próbny import CSV").setInputFiles("public/proba-faktur.csv");
       await expect(page.getByText(/Rozpoznane wiersze · 2/)).toBeVisible();
-      await page.getByText("Sprawdź i zapisz partię (2)").click()
-      await page.getByRole("button",{name:"Zapisz w archiwum (2)"}).click()
-      page.once("dialog", dialog=>dialog.accept())
-      await page.getByRole("button",{name:"Wycofaj import"}).click()
-      await expect(page.getByText("Wycofano import.")).toBeVisible()
+      await page.getByText("Sprawdź i zapisz partię (2)").click();
+      await page.getByRole("button", { name: "Zapisz w archiwum (2)" }).click();
+      page.once("dialog", (dialog) => dialog.accept());
+      await page.getByRole("button", { name: "Wycofaj import" }).click();
+      await expect(page.getByText("Wycofano import.")).toBeVisible();
       const original = await db.contractor.count({ where: { companyId } });
       const catalogPosts = [];
       page.on("request", (r) => {
@@ -328,7 +343,11 @@ try {
       await phone.goto(base + "/capture#" + value);
       await phone
         .getByLabel("Zdjęcie dokumentu")
-        .setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: Buffer.from([255, 216, 255, 5, 4, 3]) });
+        .setInputFiles({
+          name: "photo.jpg",
+          mimeType: "image/jpeg",
+          buffer: Buffer.from([255, 216, 255, 5, 4, 3]),
+        });
       await phone.getByRole("button", { name: "Prześlij do skrzynki" }).click();
       await expect(phone.getByText("Zdjęcie przekazane")).toBeVisible();
       await expect(page.getByText(/Zdjęcie z telefonu odebrane/)).toBeVisible({ timeout: 12000 });
@@ -350,6 +369,55 @@ try {
       );
     }
   }
+  console.log("Checking additional company workflows");
+  await api(other, "/api/assistant/archive?companyId=" + companyId);
+  await api(other, "/api/assistant/archive", { companyId, action: "save", rows: [] }, 403);
+  await api(other, "/api/orders/shop?companyId=" + companyId, null, 403);
+  await api(owner, "/api/orders/shop?companyId=" + companyId);
+  const mail = async (secret) => {
+    const form = new FormData();
+    form.set("file", new Blob([Buffer.from([255, 216, 255, 1, 2, 7])], { type: "image/jpeg" }), "mail.jpg");
+    return fetch(base + "/api/documents", {
+      method: "POST",
+      headers: { "x-fp-inbox": companyId, authorization: "Bearer " + secret },
+      body: form,
+    });
+  };
+  assert.ok([401, 403].includes((await mail("invalid")).status));
+  const received = await mail(mailSecret);
+  assert.equal(received.status, 201);
+  assert.deepEqual(await received.json(), { received: true, queued: false });
+  await page.goto("/orders");
+  const create = page.getByRole("button", { name: "Nowe zlecenie", exact: true });
+  await create.click();
+  const title = page.getByRole("dialog").getByRole("textbox").first();
+  await title.fill("Robocze zlecenie 123");
+  await expect(page.getByText("Szkic w tej karcie", { exact: true })).toBeVisible();
+  await page.reload();
+  await create.click();
+  await page.getByRole("button", { name: "Przywróć szkic" }).click();
+  await expect(title).toHaveValue("Robocze zlecenie 123");
+  console.log("PASS order recovery");
+  await page.goto("/tax-estimate");
+  await page.getByText("Porównaj trzy formy opodatkowania JDG").click();
+  await expect(page.getByRole("heading", { name: "Liniowy", exact: true })).toBeVisible();
+  console.log("PASS tax comparison");
+  await page.goto("/portal/" + portalToken);
+  const unlock = async () => {
+    await page.getByText("Moje faktury i oferty na tym urządzeniu").click();
+    await page.getByLabel("Osobne hasło historii").fill("Synthetic-only 1234");
+    await page.getByRole("button", { name: "Utwórz lub odblokuj" }).click();
+  };
+  await unlock();
+  await page.getByRole("button", { name: "Dodaj bieżący dokument" }).click();
+  await expect(page.getByRole("link", { name: /FV\/09\/1/ })).toBeVisible();
+  const saved = await page.evaluate(() => localStorage.getItem("fp:portal:v1"));
+  assert.ok(saved && !saved.includes(portalToken));
+  await page.reload();
+  await unlock();
+  await page.getByRole("button", { name: "Usuń z listy" }).click();
+  await expect(page.getByRole("button", { name: "Dodaj bieżący dokument" })).toBeEnabled();
+  console.log("PASS portal history");
   assert.deepEqual(errors, []);
   console.log("PASS company assistant");
 } catch (err) {

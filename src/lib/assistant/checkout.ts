@@ -38,6 +38,7 @@ export async function checkoutLink(
     const d = await res.json();
     if (
       d.id !== session ||
+      d.livemode !== session.startsWith("cs_live_") ||
       d.mode !== "payment" ||
       d.currency !== "pln" ||
       d.amount_total !== due ||
@@ -55,10 +56,10 @@ export async function checkoutLink(
       url.origin !== "https://checkout.stripe.com" ||
       url.username ||
       url.password ||
-      !url.pathname.startsWith("/c/pay/")
+      url.pathname !== "/c/pay/" + session
     )
       return;
-    return { url: url.href, amount: due / 100 };
+    return { url: url.href, amount: due / 100, test: !d.livemode };
   } catch {
     return;
   }

@@ -4,14 +4,14 @@ import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Analysis } from "@/lib/assistant/analysis";
-import { classify, risk } from "@/lib/assistant/adviser";
+import { classify, risk, matchingTips } from "@/lib/assistant/adviser";
 import { useLayoutPrefs } from "./layout";
 export function Adviser({ data }: { data: Analysis & { total: number; limited: boolean } }) {
   const [query, edit] = useState(""),
     [question, ask] = useState("");
   const { masked } = useLayoutPrefs();
   const intent = classify(question);
-  const list = data.tips.filter((t) => t.kind === intent);
+  const list = matchingTips(data.tips, question);
   if (masked) return null;
   return (
     <section className="surface-card space-y-3 p-5 text-sm">
@@ -71,8 +71,14 @@ export function Adviser({ data }: { data: Analysis & { total: number; limited: b
               </b>
               {list.slice(0, 5).map((t, i) => (
                 <div className="break-words" key={i}>
-                  <p className="font-medium">{t.title}</p>
+                  <p className="font-medium">
+                    {t.party && t.party + " · "}
+                    {t.title}
+                  </p>
                   <p>
+                    {t.amount !== undefined &&
+                      t.currency &&
+                      t.amount.toLocaleString("pl-PL", { style: "currency", currency: t.currency }) + " · "}
                     {t.reason}{" "}
                     <Link href={t.href} className="text-primary underline">
                       {t.action}
