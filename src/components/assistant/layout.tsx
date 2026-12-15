@@ -7,7 +7,8 @@ import { useAppStore } from "@/lib/store";
 import { navigationForCompany } from "@/lib/navigation";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-type Layout = { simple: boolean; accounting?: boolean; hidden: string[] };
+import { normalizePanels, movePanel, type Panels } from "@/lib/assistant/widgets";
+type Layout = { panels?: Panels; simple: boolean; accounting?: boolean; hidden: string[] };
 const defaults: Layout = { simple: false, hidden: [] };
 const compact = [
   "/dashboard",
@@ -24,13 +25,25 @@ const compact = [
   "/settings/appearance",
   "/help",
 ];
-const office = [...compact.filter(path => path !== "/dashboard/assistant"), "/dashboard/assistant", "/ksef", "/audit", "/jpk", "/cost-reviews", "/calendar", "/settings/team"];
-const included = (view:Layout, href:string) => view.simple ? compact.includes(href) : !view.accounting || office.includes(href);
+const office = [
+  ...compact.filter((path) => path !== "/dashboard/assistant"),
+  "/dashboard/assistant",
+  "/ksef",
+  "/audit",
+  "/jpk",
+  "/cost-reviews",
+  "/calendar",
+  "/settings/team",
+];
+const included = (view: Layout, href: string) =>
+  view.simple ? compact.includes(href) : !view.accounting || office.includes(href);
 const essential = ["/dashboard", "/accountant/portal", "/settings/appearance", "/settings/account"];
 function readLayout(raw: unknown): Layout {
   const v = raw as Layout;
   return {
-    simple: v?.simple === true, accounting: v?.accounting === true && !v?.simple,
+    panels: v?.panels ? normalizePanels(v.panels) : undefined,
+    simple: v?.simple === true,
+    accounting: v?.accounting === true && !v?.simple,
     hidden: Array.isArray(v?.hidden)
       ? v.hidden.filter((p) => typeof p === "string" && !essential.includes(p)).slice(0, 60)
       : [],
@@ -46,7 +59,7 @@ const Context = createContext({
 });
 export const useLayoutPrefs = () => useContext(Context);
 export const shown = (view: Layout, href: string) =>
-  essential.includes(href) || (!view.hidden.includes(href) && included(view,href));
+  essential.includes(href) || (!view.hidden.includes(href) && included(view, href));
 export function LayoutPrefs({ children }: { children: ReactNode }) {
   const uid = useSessionUser().id,
     id = useAppStore((s) => s.selectedCompanyId);
@@ -127,21 +140,25 @@ export function ViewControls() {
             {["Prosty", "Biznes", "Księgowy"].map((label, i) => (
               <Button
                 key={i}
-                variant={(view.simple?0:view.accounting?2:1) === i ? "primary" : "outline"}
-                aria-pressed={(view.simple?0:view.accounting?2:1) === i}
-                onClick={() => save({ ...view, simple: i===0, accounting: i===2 })}
+                variant={(view.simple ? 0 : view.accounting ? 2 : 1) === i ? "primary" : "outline"}
+                aria-pressed={(view.simple ? 0 : view.accounting ? 2 : 1) === i}
+                onClick={() => save({ ...view, simple: i === 0, accounting: i === 2 })}
               >
                 {label}
               </Button>
             ))}
           </div>
           <p className="text-sm text-muted-foreground">
-            {view.simple?"Podstawowe dokumenty, wydatki i rozliczenia.":view.accounting?"Dokumenty, KSeF, kontrole i zamknięcie miesiąca.":"Pełne menu firmy, w tym magazyn i projekty."} Zmiana widoku zachowuje uprawnienia. Gwiazdka przypina skrót do pulpitu.
+            {view.simple
+              ? "Podstawowe dokumenty, wydatki i rozliczenia."
+              : view.accounting
+                ? "Dokumenty, KSeF, kontrole i zamknięcie miesiąca."
+                : "Pełne menu firmy, w tym magazyn i projekty."}{" "}
+            Zmiana widoku zachowuje uprawnienia. Gwiazdka przypina skrót do pulpitu.
           </p>
+          <WidgetEditor />
           {navigationForCompany(company).map((g) => {
-            const items = g.items.filter(
-              (i) => !essential.includes(i.href) && included(view,i.href),
-            );
+            const items = g.items.filter((i) => !essential.includes(i.href) && included(view, i.href));
             return items.length ? (
               <fieldset key={g.id} className="grid gap-1 border-t pt-2 sm:grid-cols-2">
                 <legend className="pr-3 text-sm font-semibold">{g.label}</legend>
@@ -154,7 +171,9 @@ export function ViewControls() {
                       onChange={(e) =>
                         save({
                           ...view,
-                          hidden: e.target.checked ? view.hidden.filter((p) => p !== i.href) : [...view.hidden, i.href],
+                          hidden: e.target.checked
+                            ? view.hidden.filter((p) => p !== i.href)
+                            : [...view.hidden, i.href],
                         })
                       }
                     />
@@ -215,5 +234,102 @@ export function AddMenu({ canCreate, canExport }: { canCreate: boolean; canExpor
         </div>
       </Dialog>
     </>
+  );
+}
+
+function WidgetEditor() {
+  const { view, save } = useLayoutPrefs();
+  const panels = normalizePanels(view.panels);
+  const { order, wide, off } = panels;
+  const change = (patch: Partial<Panels>) => save({ ...view, panels: { ...panels, ...patch } });
+  const flip = (list: string[], name: string) =>
+    list.includes(name) ? list.filter((x) => x !== name) : [...list, name];
+  const style = "rounded-md border px-2 py-1 hover:bg-muted disabled:opacity-40";
+  return (
+    <details className="rounded-xl border p-3 text-sm">
+      <summary className="cursor-pointer font-semibold">Układ pulpitu</summary>
+      <p className="my-3 text-xs text-muted-foreground">
+        Przeciągnij karty lub użyj strzałek. Szerokość zmienia się na dużym ekranie. Lista zadań zostaje widoczna.
+      </p>
+      {order.map((name, i) => (
+        <div
+          key={name}
+          draggable
+          onDragStart={(e) => e.dataTransfer.setData("application/x-panel", name)}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            change({ order: movePanel(order, e.dataTransfer.getData("application/x-panel"), i) });
+          }}
+          className="flex cursor-grab flex-wrap items-center gap-2 border-t py-2"
+        >
+          <label className="mr-auto flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={!off.includes(name)}
+              disabled={name === "Do załatwienia"}
+              onChange={() => change({ off: flip(off, name) })}
+            />
+            {name}
+          </label>
+          <button
+            className={style}
+            aria-pressed={wide.includes(name)}
+            aria-label={"Pełna szerokość · " + name}
+            onClick={() => change({ wide: flip(wide, name) })}
+          >
+            {wide.includes(name) ? "Pełna" : "Połowa"}
+          </button>
+          <button
+            className={style}
+            aria-label={"W górę · " + name}
+            disabled={!i}
+            onClick={() => change({ order: movePanel(order, name, i - 1) })}
+          >
+            ↑
+          </button>
+          <button
+            className={style}
+            aria-label={"W dół · " + name}
+            disabled={i === order.length - 1}
+            onClick={() => change({ order: movePanel(order, name, i + 1) })}
+          >
+            ↓
+          </button>
+        </div>
+      ))}
+      <button className="mt-2 text-primary underline" onClick={() => save({ ...view, panels: undefined })}>
+        Przywróć układ pulpitu
+      </button>
+    </details>
+  );
+}
+export function Board({ items }: { items: Record<string, ReactNode> }) {
+  const { view } = useLayoutPrefs();
+  const p = view.panels;
+  if (!p)
+    return (
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        {items["Skróty"]}
+        <div className="min-w-0 space-y-4 xl:col-start-2 xl:row-start-2">
+          {items.Asystent}
+          {items["Do załatwienia"]}
+          {items["Ostatnie dokumenty"]}
+          {items.KSeF}
+        </div>
+        {items.Przychody}
+      </div>
+    );
+  return (
+    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+      {p.order
+        .filter((name) => !p.off.includes(name) && items[name])
+        .map((name) => (
+          <div key={name} className={"min-w-0 empty:hidden " + (p.wide.includes(name) ? "col-span-full" : "")}>
+            {items[name]}
+          </div>
+        ))}
+    </div>
   );
 }

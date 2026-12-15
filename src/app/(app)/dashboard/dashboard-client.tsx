@@ -1,4 +1,5 @@
 "use client";
+import {Board} from "@/components/assistant/layout";
 
 import {ViewControls, AddMenu,useLayoutPrefs,shown} from "@/components/assistant/layout"
 import {useWorkspacePreference} from "@/lib/use-workspace-preference"
@@ -130,12 +131,12 @@ export default function DashboardClient({ initialOverview }: { initialOverview?:
         fallback={<DashboardSkeleton />}
       >
         {data && (
-          <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-            <QuickLinks canExport={canExport} canCreate={canCreate} />
-            <div className="min-w-0 space-y-4 xl:col-start-2 xl:row-start-2">
-              {canExport&&shown(view,"/dashboard/assistant")&&<Link prefetch={false} href="/dashboard/assistant" className="surface-card flex items-center gap-3 bg-gradient-to-r from-primary/10 to-card p-4 hover:border-primary/40"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground"><Sparkles size={19}/></span><span className="min-w-0 flex-1"><strong className="block text-[15px]">Asystent firmy</strong><span className="text-[13px] text-muted-foreground">Dostępne środki, koszty i zamknięcie miesiąca</span></span><ArrowRight size={17}/></Link>}
-              <Tasks data={data} />
-              <details className="surface-card">
+          <div className="space-y-5">
+            <Board items={{
+              "Skróty": <QuickLinks canExport={canExport} canCreate={canCreate} />,
+              Asystent: canExport&&shown(view,"/dashboard/assistant")&&<Link prefetch={false} href="/dashboard/assistant" className="surface-card flex items-center gap-3 bg-gradient-to-r from-primary/10 to-card p-4 hover:border-primary/40"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground"><Sparkles size={19}/></span><span className="min-w-0 flex-1"><strong className="block text-[15px]">Asystent firmy</strong><span className="text-[13px] text-muted-foreground">Dostępne środki, koszty i zamknięcie miesiąca</span></span><ArrowRight size={17}/></Link>,
+              "Do załatwienia": <Tasks data={data} />,
+              "Ostatnie dokumenty": <details className="surface-card">
                 <summary className="cursor-pointer rounded-xl px-5 py-4 text-base font-semibold transition-colors hover:bg-muted/30 sm:px-6">
                   Ostatnie dokumenty
                 </summary>
@@ -157,8 +158,8 @@ export default function DashboardClient({ initialOverview }: { initialOverview?:
                     <p className="px-5 py-5 text-sm text-muted-foreground sm:px-6">Brak dokumentów.</p>
                   )}
                 </div>
-              </details>
-              <section aria-label="Stan KSeF" data-tone="office" className="surface-card space-y-3 p-4 sm:px-5">
+              </details>,
+              KSeF: <section aria-label="Stan KSeF" data-tone="office" className="surface-card space-y-3 p-4 sm:px-5">
                 <div className="flex items-center gap-3">
                   <Landmark aria-hidden="true" size={20} className="shrink-0 text-finance-office" />
                   <div>
@@ -200,10 +201,8 @@ export default function DashboardClient({ initialOverview }: { initialOverview?:
                   className="inline-flex min-h-10 items-center gap-2 text-[13px] font-medium text-primary hover:underline"
                 >
                   Stan i komunikaty <ArrowRight aria-hidden="true" className="size-4" />
-                </Link>
-              </section>
-            </div>
-            <section
+                </Link></section>,
+              Przychody: <section
               aria-label="Przychody"
               data-tone="income"
               className="surface-card min-w-0 self-start p-4 sm:p-6 xl:col-start-1 xl:row-start-2"
@@ -253,6 +252,7 @@ export default function DashboardClient({ initialOverview }: { initialOverview?:
                 Analityka <ArrowRight aria-hidden="true" className="size-3.5" />
               </Link>
             </section>
+            }}/>
             {!showGuide && (
               <div className="col-span-full empty:hidden">
                 <OnboardingBanner key={companyId} savedDocument={savedDocument} />

@@ -241,3 +241,28 @@ test("native app only accepts production capture links", async () => {
   ])
     assert.equal(captureLink(bad), null);
 });
+test("dashboard normalizes corrupt preferences and preserves essential tasks", () => {
+  const { normalizePanels, movePanel, widgets } = require("../../src/lib/assistant/widgets.ts");
+  const panels = normalizePanels({ order: ["KSeF", "KSeF", "bad"], off: widgets, wide: [] });
+  assert.equal(panels.order.length, widgets.length);
+  assert.deepEqual(movePanel(panels.order, "KSeF", 1).slice(0, 2), ["Skróty", "KSeF"]);
+  assert.ok(!panels.off.includes("Do załatwienia"));
+});
+test("monthly report separates currencies and periods, skips unresolved bills, prices recurring costs in cents", () => {
+  const docs = ["2025-11-02", "2025-12-02", "2026-01-02"].map((date, i) => ({
+    ...bill,
+    id: String(i),
+    date,
+    number: "A" + i,
+  }));
+  const data = inspect(
+    [...docs, { ...bill, number: "X", review: true }, { ...bill, number: "Y", kind: "sale", currency: "EUR" }],
+    [],
+    "2026-01-15",
+  );
+  assert.equal(data.months[1].month, "2025-12");
+  assert.equal(data.months[0].rows.length, 2);
+  assert.equal(data.months[0].rows[0].cost, 10023);
+  assert.equal(data.months[0].rows[1].late, 5023);
+  assert.equal(data.subscriptions[0].annual, 120276);
+});

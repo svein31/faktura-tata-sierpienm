@@ -3,6 +3,7 @@ import { ViewControls } from "@/components/assistant/layout";
 import { useEffect, useState } from "react";
 import { useAppStore } from "@/lib/store";
 import { Report } from "@/components/assistant/report";
+import { Monthly } from "@/components/assistant/monthly"
 import { Adviser } from "@/components/assistant/adviser"
 import { Planning, MonthCheck } from "@/components/assistant/planning";
 import { Trial } from "@/components/assistant/trial";
@@ -117,6 +118,7 @@ function Workspace({ id }: { id: string }) {
               <Adviser data={data} />
               <Planning data={data} />
               <MonthCheck id={id} today={data.today} />
+              <Monthly data={data} />
               <Report data={data} />
             </>
           ) : (

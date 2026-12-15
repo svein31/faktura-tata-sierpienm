@@ -246,6 +246,10 @@ try {
     await page.setViewportSize({ width: 1280, height: 940 });
     if (name === "dashboard") {
       await page.getByRole("button", { name: "Dostosuj widok" }).first().click();
+      await page.getByText("Układ pulpitu",{exact:true}).click()
+      await page.getByRole("button",{name:"W dół · Skróty"}).click()
+      await page.getByRole("button",{name:"Pełna szerokość · Przychody"}).click()
+      await page.getByText("Przywróć układ pulpitu",{exact:true}).click()
       await page.getByRole("button", { name: "Prosty", exact: true }).click();
       await page.getByRole("button", { name: "Gotowe", exact: true }).click();
       await page.reload();
@@ -262,9 +266,21 @@ try {
     }
     if (name === "assistant") {
       await expect(page.getByText("Prognoza przepływów")).toBeVisible();
+      await page.getByRole("button",{name:"Kto nie zapłacił?"}).click()
+      await expect(page.getByText(/Termin · .*w bieżącym zestawieniu/)).toBeVisible()
+      for(const field of ["Saldo konta","VAT","PIT lub CIT","ZUS"])await page.getByLabel(field+" · zł",{exact:true}).fill("100")
+      await page.getByLabel("Opóźnienie wpływów").selectOption("7")
+      await expect(page.getByText(/Pierwszy niedobór/)).toBeVisible()
+      await page.getByText("Raport miesięczny i stałe opłaty").click()
+      await expect(page.getByText("Które opłaty nadal są potrzebne?")).toBeVisible()
       await page.getByRole("button", { name: "Próba z CSV" }).click();
       await page.getByLabel("Próbny import CSV").setInputFiles("public/proba-faktur.csv");
       await expect(page.getByText(/Rozpoznane wiersze · 2/)).toBeVisible();
+      await page.getByText("Sprawdź i zapisz partię (2)").click()
+      await page.getByRole("button",{name:"Zapisz w archiwum (2)"}).click()
+      page.once("dialog", dialog=>dialog.accept())
+      await page.getByRole("button",{name:"Wycofaj import"}).click()
+      await expect(page.getByText("Wycofano import.")).toBeVisible()
       const original = await db.contractor.count({ where: { companyId } });
       const catalogPosts = [];
       page.on("request", (r) => {

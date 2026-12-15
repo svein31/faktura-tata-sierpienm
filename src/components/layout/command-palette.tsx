@@ -1,5 +1,6 @@
 "use client";
 
+import {useLayoutPrefs} from "@/components/assistant/layout"
 import * as React from "react";
 import { lockBodyScroll } from "@/lib/overlay-scroll";
 import { containModalFocus } from "@/lib/overlay-focus";
@@ -54,6 +55,7 @@ interface CommandItem {
 
 export function CommandPalette({ open, onOpenChange: setOpen }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
+  const prefs=useLayoutPrefs()
   const toast = useToast();
   const canExport=useAppStore(s=>s.company?.currentUserRole==="owner"||s.company?.currentUserPermissions?.canExport);
   const companyId = useAppStore(s => s.selectedCompanyId);
@@ -100,6 +102,11 @@ export function CommandPalette({ open, onOpenChange: setOpen }: { open: boolean;
       title:"Asystent firmy",subtitle:"Prognoza, duplikaty, koszty, przelewy i próbny import CSV",
       icon:LayoutDashboard,onSelect:()=>{router.push("/dashboard/assistant");setOpen(false);}
     });
+    const action=(id:string,title:string,run:()=>void)=>list.push({id,category:"Szybkie akcje",categoryKey:"actions",title,icon:LayoutDashboard,onSelect:()=>{run();setOpen(false)}})
+    action("mask",prefs.masked?"Pokaż kwoty na pulpicie":"Ukryj kwoty na pulpicie",prefs.toggle)
+    if(prefs.undo)action("layout-undo","Cofnij zmianę widoku",()=>prefs.save(null))
+    if(canExport)action("monthly","Raport miesięczny i subskrypcje",()=>router.push("/dashboard/assistant?report=month"))
+    ;["Prosty","Biznes","Księgowy"].forEach((label,i)=>action("layout-"+i,"Widok · "+label,()=>prefs.save({...prefs.view,simple:i===0,accounting:i===2})))
     // 1. SZYBKIE AKCJE
     list.push(
       {
@@ -340,7 +347,7 @@ export function CommandPalette({ open, onOpenChange: setOpen }: { open: boolean;
     }
 
     return list;
-  }, [invoices, contractors, products, router, canExport]);
+  }, [invoices, contractors, products, router, canExport,prefs]);
 
   // Filtrowanie po zapytaniu i wybranej kategorii
   const filtered = React.useMemo(() => {

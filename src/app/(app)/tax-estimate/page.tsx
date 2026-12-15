@@ -464,6 +464,7 @@ function Report({ companyId, period, mode }: { companyId: string; period: string
         </span>
         <strong className="break-all text-xl">{money(data.total)}</strong>
       </div>
+      {!cit && <Compare book={book} scenario={s}/>}
       {!cit && <Payments period={period} paid={s.paid} update={(paid) => change({ paid })} />}
       <Card className="min-w-0 space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -632,4 +633,23 @@ function Report({ companyId, period, mode }: { companyId: string; period: string
       )}
     </>
   );
+}
+
+function Compare({book,scenario}:{book:Book,scenario:Scenario}){
+ const [open,set]=useState(false)
+ const modes=["skala","liniowy","ryczalt"] as const
+ return <details className={section} onToggle={e=>set(e.currentTarget.open)}>
+ <summary className="cursor-pointer font-semibold">Porównaj trzy formy opodatkowania JDG</summary>
+ <p className={muted}>Symulacja dla tego samego zestawu dokumentów, wpłat i założeń. Wpłacone zaliczki i odroczenia pomijamy w porównaniu. Zweryfikuj stawkę ryczałtu, składki, odliczenia i prawo do danej formy z księgową. Wybór pozostaje bez zmian.</p>
+ {open&&<div className={grid}>{modes.map((mode,i)=>{
+ const sim=statement(book,{...scenario,mode,advances:0,defer:false})
+ return <section key={mode} className={"space-y-2 rounded-xl border p-4 "+(scenario.mode===mode?"border-primary bg-primary/5":"")}>
+ <h3 className="font-semibold">{["Skala","Liniowy","Ryczałt · "+scenario.rate+"%"][i]}</h3>
+ {sim.issues.length||!sim.result?<p className="text-sm text-finance-warning">{sim.issues[0]||"Sprawdź dane"}</p>:<>
+ <p className={muted}>PIT od początku roku</p><p className="text-xl font-semibold tabular-nums">{money(sim.result.pitTaxYtd)}</p>
+ <p className={muted}>Zdrowotna za miesiąc</p><b>{money(sim.health)}</b>
+ <p className={muted}>Społeczne z FP i FS za miesiąc</p><b>{money(sim.social)}</b></>}
+ </section>
+ })}</div>}
+ </details>
 }
