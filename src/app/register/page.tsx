@@ -45,7 +45,7 @@ function PasswordStrength({ password }: { password: string }) {
 function RegisterForm() {
   const router = useRouter();
   const toast = useToast();
-  const { status, refresh } = useSession();
+  const { status } = useSession();
 
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -110,12 +110,8 @@ function RegisterForm() {
       }
 
       toast("success", `Konto utworzone — witaj!`, "Zacznij od uzupełnienia danych firmy.");
-      try {
-        await refresh();
-      } catch {
-        // ignore
-      }
-      window.location.href = "/dashboard";
+      // Registration already set the cookie. Let the dashboard verify it on arrival.
+      window.location.replace("/dashboard");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "";
       setError(msg ? `Błąd połączenia: ${msg}` : "Błąd sieci — spróbuj ponownie za chwilę.");
