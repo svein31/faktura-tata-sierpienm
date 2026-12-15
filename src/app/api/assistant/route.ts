@@ -1,0 +1,164 @@
+import { prisma } from "@/lib/db";
+import { getSessionUser } from "@/lib/auth";
+import { ApiError, handleApiError, json } from "@/lib/api";
+import { companyAccess } from "@/lib/company-write";
+import { bankTransactionScope } from "@/lib/banking/scope";
+import { PENDING_BANK_STATUSES } from "@/lib/banking/allocation";
+import { isAccountingInvoice } from "@/lib/accountant-summary";
+import { addCalendarDays, warsawDate } from "@/lib/scheduling";
+import { inspect, type Bill } from "@/lib/assistant/analysis";
+import { objectId } from "@/lib/company-scope";
+export const runtime = "nodejs";
+export async function GET(req: Request) {
+  try {
+    const user = await getSessionUser();
+    if (!user) throw new ApiError(401, "Zaloguj się.");
+    const {
+      company: { id: companyId },
+    } = await companyAccess(prisma, user.id, new URL(req.url).searchParams.get("companyId"), "canExport");
+    let banking = true;
+    try {
+      await companyAccess(prisma, user.id, companyId, "canRecordPayments");
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 403) throw e;
+      banking = false;
+    }
+    const today = warsawDate(),
+      since = addCalendarDays(today, -365),
+      take = 2001;
+    const [invoices, expenses, transfers, periods] = await Promise.all([
+      prisma.invoice.findMany({
+        where: { sellerCompanyId: companyId, issueDate: { gte: since, lte: today } },
+        orderBy: [{ issueDate: "desc" }, { id: "desc" }],
+        take,
+        select: {
+          id: true,
+          number: true,
+          issueDate: true,
+          dueDate: true,
+          status: true,
+          documentStatus: true,
+          approvalStatus: true,
+          isProforma: true,
+          issuedAt: true,
+          isCorrection: true,
+          type: true,
+          contractorId: true,
+          currency: true,
+          totalGross: true,
+          paidAmount: true,
+          paymentStatus: true,
+          ksefNumber: true,
+          createdAt: true,
+        },
+      }),
+      prisma.expense.findMany({
+        where: { companyId, issueDate: { gte: since, lte: today } },
+        orderBy: [{ issueDate: "desc" }, { id: "desc" }],
+        take,
+        select: {
+          id: true,
+          number: true,
+          issueDate: true,
+          dueDate: true,
+          workflowStatus: true,
+          contractorName: true,
+          currency: true,
+          totalGross: true,
+          paymentStatus: true,
+          ksefRefNumber: true,
+          category: true,
+          createdAt: true,
+        },
+      }),
+      banking
+        ? prisma.bankTransaction.findMany({
+            where: {
+              ...(await bankTransactionScope(prisma, companyId)),
+              bookingDate: { gte: since, lte: today },
+              matchStatus: { in: [...PENDING_BANK_STATUSES, "matched", "manual"] },
+            },
+            orderBy: [{ bookingDate: "desc" }, { id: "desc" }],
+            take,
+            select: {
+              id: true,
+              bookingDate: true,
+              amount: true,
+              currency: true,
+              counterpartyName: true,
+              matchStatus: true,
+              matchSignals: true,
+            },
+          })
+        : [],
+      prisma.accountingPeriod.findMany({
+        where: { companyId, month: { gte: since.slice(0, 7) }, status: "closed" },
+        select: { month: true, closedAt: true },
+      }),
+    ]);
+    const names = await prisma.contractor.findMany({
+      where: { companyId, id: { in: [...new Set(invoices.map((i) => i.contractorId).filter(objectId))] } },
+      select: { id: true, name: true },
+    });
+    const parties = new Map(names.map((row) => [row.id, row.name]));
+    const late = (date: string, created: Date) =>
+      periods.some((p) => p.month === date.slice(0, 7) && p.closedAt && created > p.closedAt);
+    const bills: Bill[] = invoices
+      .filter((i) => isAccountingInvoice(i) && !i.isCorrection && i.status !== "draft" && i.documentStatus !== "ready")
+      .map((i) => ({
+        id: i.id,
+        number: i.number,
+        kind: i.type === "sale" ? "sale" : "purchase",
+        party: parties.get(i.contractorId) || "",
+        date: i.issueDate,
+        due: i.dueDate,
+        currency: i.currency,
+        gross: i.totalGross || 0,
+        paid: i.status === "paid" || i.paymentStatus === "paid" ? i.totalGross || 0 : i.paidAmount || 0,
+        reference: i.ksefNumber,
+        review: i.type === "purchase" && i.approvalStatus !== "approved",
+        late: late(i.issueDate, i.createdAt),
+      }));
+    for (const e of expenses)
+      bills.push({
+        id: e.id,
+        number: e.number,
+        kind: "expense",
+        party: e.contractorName,
+        date: e.issueDate,
+        due: e.dueDate,
+        currency: e.currency,
+        gross: e.totalGross,
+        paid: e.paymentStatus === "paid" ? e.totalGross : 0,
+        reference: e.ksefRefNumber,
+        review: !["verified", "sent_to_accountant"].includes(e.workflowStatus),
+        category: e.category,
+        late: late(e.issueDate, e.createdAt),
+      });
+    const report = inspect(
+      bills,
+      transfers
+        .filter((t) => !t.matchSignals.includes("reversal") && t.matchStatus !== "partially_matched")
+        .map((t) => ({
+          id: t.id,
+          date: t.bookingDate,
+          amount: t.amount,
+          currency: t.currency,
+          party: t.counterpartyName || "",
+          pending: PENDING_BANK_STATUSES.includes(t.matchStatus),
+        })),
+      today,
+    );
+    return json({
+      ...report,
+      today,
+      since,
+      banking,
+      limited: [invoices, expenses, transfers].some((rows) => rows.length === take),
+      total: report.tips.length,
+      tips: report.tips.slice(0, 300),
+    });
+  } catch (e) {
+    return handleApiError(e);
+  }
+}
