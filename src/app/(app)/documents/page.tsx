@@ -1,4 +1,6 @@
 "use client";
+import {CategoryHint} from "@/components/assistant/category"
+import {Phone} from "@/components/assistant/phone";
 import * as React from "react";
 import { useAppStore } from "@/lib/store";
 import { PageHeader } from "@/components/page-header";
@@ -11,6 +13,7 @@ type Doc = { id: string; fileName: string; mimeType: string; sizeBytes: number; 
 const labels: Record<string,string> = { queued: "W kolejce OCR", needs_review: "Do weryfikacji", processing: "Rozpoznawanie", converted: "Zatwierdzony", rejected: "Odrzucony", failed: "Błąd OCR" };
 const empty = { number: "", contractorName: "", nip: "", issueDate: "", currency: "PLN", category: "inne", totalNet: "", totalVat: "", totalGross: "" };
 export default function DocumentsPage() {
+  const canExport=useAppStore(s=>s.company?.currentUserRole==="owner"||s.company?.currentUserPermissions?.canExport);
   const companyId = useAppStore(s => s.selectedCompanyId);
   const [docs, setDocs] = React.useState<Doc[]>([]), [selected, setSelected] = React.useState<Doc | null>(null);
   const [fields, setFields] = React.useState<Record<string, string | number>>(empty);
@@ -109,6 +112,7 @@ export default function DocumentsPage() {
   const immutable = selected?.status === "converted" || selected?.status === "rejected";
   return <div className="page space-y-4">
     <PageHeader title="Skrzynka dokumentów" description="Dodaj oryginał, sprawdź dane i przekaż dokument do kosztów wybranej firmy." />
+    {companyId && !selected && !busy && <Phone key={companyId} companyId={companyId} receive={async(id,dup)=>{setMessage(dup?"Ten dokument jest już w skrzynce.":"Zdjęcie z telefonu odebrane. Sprawdź dokument.");await load();if(scope.current===companyId)await open(id)}}/>}
     {!companyId && <p>Wybierz firmę, aby otworzyć skrzynkę.</p>}
     <div className="flex min-w-0 flex-wrap gap-3 items-center rounded-xl border p-4">
       <label className="min-w-0 w-full sm:w-auto text-sm">Dodaj PDF, JPG lub PNG (do 3 MB)<input className="block mt-2 min-w-0 w-full max-w-full" type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy || !companyId} onChange={e => { void upload(e.target.files?.[0]); e.target.value = ""; }} /></label>
@@ -144,6 +148,7 @@ export default function DocumentsPage() {
             </div>)}
           </details>}
           {Object.entries({ number: "Numer dokumentu", contractorName: "Sprzedawca", nip: "NIP sprzedawcy", issueDate: "Data wystawienia", currency: "Waluta", totalNet: "Netto", totalVat: "VAT", totalGross: "Brutto", category: "Kategoria" }).map(([key, label]) => <label className="block text-sm" key={key}>{label}<Input disabled={immutable || busy} type={key === "issueDate" ? "date" : key.startsWith("total") ? "number" : "text"} step={key.startsWith("total") ? "0.01" : undefined} value={fields[key] ?? ""} onChange={e => setFields(prev => ({ ...prev, [key]: e.target.value }))} /></label>)}
+          {!immutable&&!busy&&companyId&&canExport&&<CategoryHint key={JSON.stringify([companyId,selected.id,fields])} companyId={companyId} fields={fields} accept={category=>{setFields(prev=>({...prev,category}));setOcrReviewed(false)}}/>}
           <details className="rounded-lg border p-3">
             <summary>Pozycje dokumentu ({lines.length})</summary>
             <p className="text-xs my-2">Pozycje są opcjonalne. Jeśli je dodasz, ich sumy netto, VAT i brutto muszą odpowiadać kwotom dokumentu.</p>
