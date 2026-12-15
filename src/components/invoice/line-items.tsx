@@ -1,5 +1,6 @@
 "use client";
 
+import {Voice} from "@/components/assistant/voice";
 import * as React from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ClipboardPaste, Package, Plus, Trash2 } from "lucide-react";
@@ -381,6 +382,10 @@ export function LineItemsEditor({
           >
             <Plus className="h-3.5 w-3.5" /> Dodaj pozycję
           </Button>
+          {!correction && currency==="PLN" && <Voice disabled={disabled} add={item=>{
+            const blank=lines.length===1&&!lines[0].name&&!lines[0].netPrice&&lines[0].quantity===1&&lines[0].settlementNet==null&&lines[0].settlementVat==null
+            onChange([...(blank?[]:lines),{...newLine(),...item}])
+          }}/>}
           <Button
             variant="ghost"
             size="sm"
