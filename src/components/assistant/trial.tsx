@@ -1,4 +1,6 @@
 "use client";
+import { useAppStore } from "@/lib/store";
+import type { ImportRow, ImportResult } from "@/lib/contractor-import-fields";
 import { useState, useRef } from "react";
 import { trial } from "@/lib/assistant/trial";
 import { warsawDate } from "@/lib/scheduling";
@@ -89,6 +91,7 @@ export function Trial() {
                 ))}
               </details>
             )}
+            <Contacts key={seq.current} rows={result.contacts} />
             <Button variant="outline" onClick={reset}>
               Wyczyść próbę
             </Button>
@@ -105,5 +108,92 @@ export function Trial() {
         </div>
       </div>
     </div>
+  );
+}
+
+function Contacts({ rows }: { rows: ImportRow[] }) {
+  const company = useAppStore((s) => s.company);
+  const [results, setResults] = useState<ImportResult[]>(),
+    [selected, select] = useState<number[]>([]);
+  const [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [count, setCount] = useState<number>();
+  const saving = useRef(false);
+  if (!company || !(company.currentUserRole === "owner" || company.currentUserPermissions?.canIssueInvoices))
+    return null;
+  const companyId = company.id;
+  async function send(action: "preview" | "import") {
+    if (saving.current || companyId !== useAppStore.getState().selectedCompanyId) return;
+    const chosen = action === "preview" ? rows : rows.filter((_, i) => selected.includes(i));
+    if (!chosen.length) return;
+    saving.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const r = await fetch("/api/contractors/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyId, action, rows: chosen }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      if (action === "preview") setResults(d.results);
+      else setCount(d.created);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Błąd połączenia.");
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <details className="space-y-3 rounded-xl border p-4 text-sm">
+      <summary className="cursor-pointer font-semibold">Przenieś kontrahentów z tego pliku</summary>
+      {!rows.length ? (
+        <p>Potrzebne są kolumny Kontrahent oraz NIP kontrahenta. Import dotyczy polskich firm.</p>
+      ) : count !== undefined ? (
+        <p role="status">
+          Dodano do kartoteki · {count}. Pominięto · {selected.length - count}.
+        </p>
+      ) : (
+        <>
+          <p>
+            Po kliknięciu „Sprawdź w kartotece” wyślesz na serwer nazwy, NIP i adresy kontrahentów do porównania z
+            kartoteką firmy <strong>{company.companyName}</strong>. Kwoty i dokumenty pozostaną w przeglądarce.
+          </p>
+          {!results ? (
+            <Button variant="outline" disabled={busy} onClick={() => send("preview")}>
+              Sprawdź w kartotece
+            </Button>
+          ) : (
+            <>
+              <div className="max-h-64 divide-y overflow-auto">
+                {results.map((r, i) => (
+                  <label key={i} className="flex items-start gap-3 py-3 [overflow-wrap:anywhere]">
+                    <input
+                      type="checkbox"
+                      className="mt-1 size-4 shrink-0"
+                      disabled={busy || r.status !== "ready"}
+                      checked={selected.includes(i)}
+                      onChange={(e) => select(e.target.checked ? [...selected, i] : selected.filter((n) => n !== i))}
+                    />
+                    <span>
+                      {r.name} · {r.nip}
+                      <span className="block text-xs text-muted-foreground">
+                        {[rows[i].street, rows[i].postal, rows[i].city].filter(Boolean).join(" ")} {r.reason}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <Button disabled={busy || !selected.length} onClick={() => send("import")}>
+                Zapisz wybranych ({selected.length})
+              </Button>
+            </>
+          )}
+          {error && <p role="alert">{error}</p>}
+        </>
+      )}
+    </details>
   );
 }

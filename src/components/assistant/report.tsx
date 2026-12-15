@@ -8,6 +8,7 @@ import type { Analysis } from "@/lib/assistant/analysis";
 import { Button } from "@/components/ui/button";
 export function Report({ data, trial = false }: { data: Analysis; trial?: boolean }) {
   const { masked } = useLayoutPrefs();
+  const [step, move] = useState<number | null>(null);
   const [currency, setCurrency] = useState(""),
     [filter, setFilter] = useState(""),
     [limit, setLimit] = useState(6);
@@ -31,6 +32,7 @@ export function Report({ data, trial = false }: { data: Analysis; trial?: boolea
               className="max-w-full rounded-lg border bg-card px-3 py-2 text-sm"
               value={filter}
               onChange={(e) => {
+                move(null);
                 setFilter(e.target.value);
                 setLimit(6);
               }}
@@ -42,13 +44,39 @@ export function Report({ data, trial = false }: { data: Analysis; trial?: boolea
             </select>
           )}
         </div>
+        {filtered.length > 1 && (
+          <div className="flex flex-wrap items-center gap-2 px-5 pb-4 text-sm">
+            {step === null ? (
+              <Button variant="outline" size="sm" onClick={() => move(0)}>
+                Przejrzyj po kolei
+              </Button>
+            ) : (
+              <>
+                <span aria-live="polite" className="mr-auto">
+                  {step + 1} z {filtered.length}
+                </span>
+                <Button variant="outline" size="sm" disabled={step === 0} onClick={() => move(step - 1)}>
+                  Wstecz
+                </Button>
+                <Button size="sm" onClick={() => move(step + 1 < filtered.length ? step + 1 : null)}>
+                  {step + 1 < filtered.length ? "Następna" : "Wróć do listy"}
+                </Button>
+                {step + 1 < filtered.length && (
+                  <button className="min-h-9 text-primary" onClick={() => move(null)}>
+                    Lista
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
         {!filtered.length && (
           <p className="flex items-center gap-2 border-t p-5 text-sm text-muted-foreground">
             <CheckCircle2 className="size-5 shrink-0 text-finance-income" />
             Brak dodatkowych sygnałów w analizowanych danych.
           </p>
         )}
-        {filtered.slice(0, limit).map((tip, i) => (
+        {(step === null ? filtered.slice(0, limit) : filtered.slice(step, step + 1)).map((tip, i) => (
           <article key={i} className="space-y-2 border-t p-5 [overflow-wrap:anywhere]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -68,6 +96,15 @@ export function Report({ data, trial = false }: { data: Analysis; trial?: boolea
             >
               {tip.reason}
             </p>
+            {!trial && tip.reminderId && (
+              <Link
+                className="mr-4 inline-flex min-h-9 items-center text-sm text-primary hover:underline"
+                prefetch={false}
+                href={"/reminders?invoiceId=" + encodeURIComponent(tip.reminderId)}
+              >
+                Sprawdź przypomnienie
+              </Link>
+            )}
             {!trial && (
               <Link
                 href={tip.href}
@@ -80,7 +117,7 @@ export function Report({ data, trial = false }: { data: Analysis; trial?: boolea
             )}
           </article>
         ))}
-        {limit < filtered.length && (
+        {step === null && limit < filtered.length && (
           <Button variant="outline" className="m-4" onClick={() => setLimit((n) => n + 10)}>
             Pokaż kolejne
           </Button>
