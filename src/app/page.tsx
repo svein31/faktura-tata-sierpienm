@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { getApiSessionUser } from "@/lib/auth";
 import { WorkspacePreview } from "@/components/landing/workspace-preview";
 import { ProductDemoVideo } from "@/components/landing/product-demo-video";
 import { ProductAnswers } from "@/components/landing/product-answers";
@@ -32,7 +34,11 @@ export const metadata = pageMetadata("/", "FakturaProsto — faktury online i KS
 
 const navLinkClass = "inline-flex h-11 shrink-0 items-center rounded-sm transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-4 focus-visible:ring-offset-background";
 
-export default function LandingPage() {
+// Never share a session-dependent homepage or redirect between visitors.
+export const dynamic = "force-dynamic";
+
+export default async function LandingPage() {
+  if (await getApiSessionUser()) redirect("/dashboard");
 
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-primary/20 selection:text-primary">
