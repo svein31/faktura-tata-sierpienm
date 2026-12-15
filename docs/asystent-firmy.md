@@ -31,3 +31,7 @@ Przycisk dostosowania widoku przechowuje do dziesięciu stanów menu lokalnie dl
 ## Testy
 
 Po kompilacji uruchom npm test oraz node scripts/assistant-browser.mjs. Test przeglądarkowy korzysta z osobnej bazy MongoDB i fikcyjnych danych. Do kontroli całej aplikacji służy npm run verify.
+
+## Przenoszenie kontrahentów z pliku faktur
+
+Po zakończeniu próby możesz osobno porównać dane z kartoteką. Użyj pól Kontrahent i NIP kontrahenta, opcjonalnie Ulica kontrahenta, Kod pocztowy kontrahenta oraz Miasto kontrahenta. Wybierz poprawny rodzaj faktur. Przycisk sprawdzania przekazuje tylko dane kontrahentów do porównania z kartoteką. Zaznacz konkretne pozycje i potwierdź zapis. Istniejące wpisy pozostają bez zmian. Ten krok nie przenosi kwot do ksiąg.
