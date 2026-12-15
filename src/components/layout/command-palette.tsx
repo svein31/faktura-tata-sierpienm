@@ -55,6 +55,7 @@ interface CommandItem {
 export function CommandPalette({ open, onOpenChange: setOpen }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
   const toast = useToast();
+  const canExport=useAppStore(s=>s.company?.currentUserRole==="owner"||s.company?.currentUserPermissions?.canExport);
   const companyId = useAppStore(s => s.selectedCompanyId);
 
   const [query, setQuery] = React.useState("");
@@ -94,6 +95,11 @@ export function CommandPalette({ open, onOpenChange: setOpen }: { open: boolean;
   const allItems: CommandItem[] = React.useMemo(() => {
     const list: CommandItem[] = [];
 
+    if(canExport) list.push({
+      id:"act-financial-assistant",category:"Szybkie akcje",categoryKey:"actions",
+      title:"Asystent firmy",subtitle:"Prognoza, duplikaty, koszty, przelewy i próbny import CSV",
+      icon:LayoutDashboard,onSelect:()=>{router.push("/dashboard/assistant");setOpen(false);}
+    });
     // 1. SZYBKIE AKCJE
     list.push(
       {
@@ -334,7 +340,7 @@ export function CommandPalette({ open, onOpenChange: setOpen }: { open: boolean;
     }
 
     return list;
-  }, [invoices, contractors, products, router]);
+  }, [invoices, contractors, products, router, canExport]);
 
   // Filtrowanie po zapytaniu i wybranej kategorii
   const filtered = React.useMemo(() => {

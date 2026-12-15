@@ -1,5 +1,6 @@
 "use client";
 
+import {LayoutPrefs} from "@/components/assistant/layout";
 import * as React from "react";
 import type { SessionUser } from "@/lib/types";
 import { SessionProvider } from "@/lib/session-context";
@@ -25,7 +26,7 @@ export function AppShell({ user, needsTermsAcceptance, initialBootstrap = null, 
   return (
     <SessionProvider key={user.id} user={user}>
       <AppStoreProvider ownerId={user.id} initialBootstrap={initialBootstrap}>
-      <InvoiceCreatedFeedback key={user.id}>
+      <LayoutPrefs><InvoiceCreatedFeedback key={user.id}>
       <div className="app-shell min-h-dvh min-w-0 bg-background text-foreground antialiased selection:bg-primary/20 selection:text-primary">
         <DeferredOverlays needsTermsAcceptance={needsTermsAcceptance} />
         <div inert={needsTermsAcceptance || undefined} aria-hidden={needsTermsAcceptance || undefined}>
@@ -43,7 +44,7 @@ export function AppShell({ user, needsTermsAcceptance, initialBootstrap = null, 
         </div>
         </div>
       </div>
-      </InvoiceCreatedFeedback>
+      </InvoiceCreatedFeedback></LayoutPrefs>
       </AppStoreProvider>
     </SessionProvider>
   );
