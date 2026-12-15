@@ -71,7 +71,21 @@ export async function auditFinancialBrowser(browser, { base, db, outputPath } = 
     };
     const chooseManual = async number => {
       await page.getByRole('button', { name: 'Wpisz numer ręcznie', exact: true }).click();
-      await page.getByLabel('Numer faktury', { exact: true }).fill(number);
+      // Manual numbering focuses this field on the next animation frame. Wait for
+      // that focus before typing so it cannot interrupt a later decimal input.
+      const invoiceNumber = page.getByLabel('Numer faktury', { exact: true });
+      await expect(invoiceNumber).toBeFocused();
+      await invoiceNumber.fill(number);
+      await expect(invoiceNumber).toHaveValue(number);
+    };
+    const enterHalfQuantity = async () => {
+      const quantity = page.getByRole('spinbutton', { name: 'Ilość pozycji 1', exact: true });
+      await quantity.click();
+      await expect(quantity).toBeFocused();
+      await quantity.fill('0.5');
+      await quantity.press('Tab');
+      await expect(quantity).toHaveValue('0.5');
+      await expect(page.getByTestId('correction-difference')).toContainText('-61,50');
     };
     const chooseBuyer = async () => { await page.locator('#invoice-contractorId').click(); await page.getByRole('option', { name: /Finansowy nabywca Żółć/ }).click(); };
     const submit = async (button, path, scenarioKey) => {
@@ -138,8 +152,7 @@ export async function auditFinancialBrowser(browser, { base, db, outputPath } = 
     await expect(page.getByRole('heading', { name: '2 Pozycje po korekcie', exact: true })).toBeVisible();
     await chooseManual(`QA/${marker}/CORRECTION`);
     await page.getByLabel('Przyczyna korekty (pole wymagane w schemacie FA(3)) *', { exact: true }).fill('Zwrot połowy usługi <&>');
-    await page.getByRole('spinbutton', { name: 'Ilość pozycji 1', exact: true }).fill('0.5');
-    await expect(page.getByTestId('correction-difference')).toContainText('-61,50');
+    await enterHalfQuantity();
     const preflight = await submit(page.getByRole('button', { name: 'Zapisz korektę', exact: true }).first(), '/api/invoices/preflight');
     assert.equal(preflight.canProceed, true); assert.equal(preflight.totals.gross, -61.5);
     const correction = await submit(page.getByRole('dialog').getByRole('button', { name: 'Zatwierdzam i kontynuuję', exact: true }), '/api/invoices');
@@ -188,8 +201,7 @@ export async function auditFinancialBrowser(browser, { base, db, outputPath } = 
       await expect(page.getByRole('status').filter({ hasText: 'Wczytywanie faktury do sklonowania…' })).toHaveCount(0);
       await chooseManual(`QA/${marker}/${scenario.key}/CORRECTION`);
       await page.getByLabel('Przyczyna korekty (pole wymagane w schemacie FA(3)) *', { exact: true }).fill(`Zwrot połowy ${scenario.key} Żółć <&>`);
-      await page.getByRole('spinbutton', { name: 'Ilość pozycji 1', exact: true }).fill('0.5');
-      await expect(page.getByRole('spinbutton', { name: 'Ilość pozycji 1', exact: true })).toHaveValue('0.5');
+      await enterHalfQuantity();
       await expect(page.locator('.invoice-paper')).toContainText('-61,50');
       const acceptedPreflight = await submit(page.getByRole('button', { name: 'Zapisz korektę', exact: true }).first(), '/api/invoices/preflight', scenario.key);
       assert.equal(acceptedPreflight.canProceed, true, `${scenario.key} preflight`);
