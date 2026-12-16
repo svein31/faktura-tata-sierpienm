@@ -1,11 +1,13 @@
 "use client";
+import { Mapper } from "./migration";
+import { mapping, convert } from "@/lib/assistant/migration";
 import { useAppStore } from "@/lib/store";
 import type { ImportRow, ImportResult } from "@/lib/contractor-import-fields";
 import { useState, useRef } from "react";
 import { trial } from "@/lib/assistant/trial";
 import { warsawDate } from "@/lib/scheduling";
 import { Report } from "./report";
-import {Archive} from "./archive"
+import { Archive } from "./archive";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 export function Trial() {
@@ -13,7 +15,20 @@ export function Trial() {
     [result, setResult] = useState<ReturnType<typeof trial>>(),
     [error, setError] = useState("");
   const seq = useRef(0);
+  const [csv, store] = useState("");
+  const [encoding, encode] = useState("utf-8");
+  const [fileId, update] = useState(0);
+  const invalidate = () => {
+    seq.current++;
+    setResult(undefined);
+    setError("");
+  };
+  function apply(text: string) {
+    invalidate();
+    setResult(trial(text, warsawDate(), kind));
+  }
   const reset = () => {
+    store("");
     seq.current++;
     setResult(undefined);
     setError("");
@@ -24,12 +39,12 @@ export function Trial() {
     const ticket = seq.current;
     try {
       if (file.size > 262144) throw new Error("Plik przekracza 256 KB.");
-      const parsed = trial(
-        new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()),
-        warsawDate(),
-        kind,
-      );
-      if (ticket === seq.current) setResult(parsed);
+      const original = new TextDecoder(encoding, { fatal: true }).decode(await file.arrayBuffer());
+      if (ticket !== seq.current) return;
+      const input = mapping(original, kind, 0);
+      store(original);
+      update(ticket);
+      setResult(trial(convert(input, input.map), warsawDate(), kind));
     } catch (e) {
       if (ticket === seq.current) setError(e instanceof Error ? e.message : "Błąd odczytu CSV.");
     }
@@ -39,13 +54,13 @@ export function Trial() {
       <section className="surface-card space-y-4 p-5 text-sm">
         <h2 className="text-lg font-semibold">Sprawdź dane z innego programu</h2>
         <p>
-          Analiza odbywa się w przeglądarce. Oryginał pliku pozostaje na urządzeniu. Nic nie zapisze się w rozliczeniach ani nie
-          zostanie wysłane do KSeF lub klientów.
+          Analiza odbywa się w przeglądarce. Oryginał pliku pozostaje na urządzeniu. Nic nie zapisze się w
+          rozliczeniach ani nie zostanie wysłane do KSeF lub klientów.
         </p>
         <p className="text-muted-foreground">
-          Wybierz CSV w UTF-8 z maksymalnie 200 zwykłymi fakturami jednego rodzaju, bez korekt i proform. Wymagane
-          kolumny to Numer, Data wystawienia, Brutto, Waluta oraz Zapłacono (kwota) lub Status. Dodaj Termin płatności i
-          Kontrahenta, aby rozszerzyć analizę.
+          Wybierz CSV w UTF-8 lub Windows-1250 z maksymalnie 200 zwykłymi fakturami jednego rodzaju, bez korekt i
+          proform. Wymagane kolumny to Numer, Data wystawienia, Brutto, Waluta oraz Zapłacono (kwota) lub Status.
+          Dodaj Termin płatności i Kontrahenta, aby rozszerzyć analizę.
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <select
@@ -59,6 +74,18 @@ export function Trial() {
           >
             <option value="sale">Sprzedaż</option>
             <option value="expense">Zakupy</option>
+          </select>
+          <select
+            aria-label="Kodowanie CSV"
+            className="rounded-lg border bg-card p-2"
+            value={encoding}
+            onChange={(e) => {
+              reset();
+              encode(e.target.value);
+            }}
+          >
+            <option value="utf-8">UTF-8</option>
+            <option value="windows-1250">Windows-1250</option>
           </select>
           <input
             aria-label="Próbny import CSV"
@@ -74,6 +101,7 @@ export function Trial() {
             Pobierz przykład
           </a>
         </div>
+        {csv && <Mapper key={fileId} text={csv} kind={kind} apply={apply} invalidate={invalidate} />}
         {error && (
           <p role="alert" className="text-destructive">
             {error}
@@ -99,7 +127,7 @@ export function Trial() {
           </div>
         )}
       </section>
-      <Archive rows={result?.valid??[]} />
+      <Archive rows={result?.valid ?? []} />
       {result && <Report key={seq.current} data={result.report} trial />}
       <div className="surface-card space-y-2 p-5 text-sm">
         <h2 className="font-semibold">Przenieś dane na stałe</h2>
@@ -177,7 +205,9 @@ function Contacts({ rows }: { rows: ImportRow[] }) {
                       className="mt-1 size-4 shrink-0"
                       disabled={busy || r.status !== "ready"}
                       checked={selected.includes(i)}
-                      onChange={(e) => select(e.target.checked ? [...selected, i] : selected.filter((n) => n !== i))}
+                      onChange={(e) =>
+                        select(e.target.checked ? [...selected, i] : selected.filter((n) => n !== i))
+                      }
                     />
                     <span>
                       {r.name} · {r.nip}
