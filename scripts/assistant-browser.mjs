@@ -209,6 +209,25 @@ try {
     },
   });
   assert.equal((await api(other, assistant)).banking, false);
+  const category = "/api/assistant/category";
+  const rule = {
+    companyId,
+    contractorName: "Studio Kosmos",
+    nip: "5250001003",
+    category: "marketing",
+    action: "set",
+    version: null,
+  };
+  await api(other, category, rule, 403);
+  const savedRule = await api(owner, category, rule);
+  assert.ok(savedRule.version);
+  await api(owner, category, rule, 409);
+  const hint = await api(other, category, { ...rule, action: "lookup" });
+  assert.equal(hint.category, "marketing");
+  assert.equal(hint.write, false);
+  await api(owner, category, { ...rule, version: savedRule.version, action: "delete" });
+  assert.equal((await api(owner, category, { ...rule, action: "lookup" })).category, null);
+  await api(other, assistant, { confirm: true, question: "Pytanie" }, 403);
   const both = await api(other, cp, vote);
   assert.ok(both.owner && both.accountant);
   await db.invoice.update({ where: { id: invoice.id }, data: { version: { increment: 1 } } });
@@ -260,6 +279,15 @@ try {
     await page.setViewportSize({ width: 1280, height: 940 });
     if (name === "dashboard") {
       await page.getByRole("button", { name: "Dostosuj widok" }).first().click();
+      await page.getByLabel("Skróty branżowe").selectOption("service");
+      await page.getByRole("button", { name: "Gotowe", exact: true }).click();
+      await expect(
+        page
+          .getByRole("navigation", { name: "Skróty na pulpicie" })
+          .getByRole("link", { name: /Zlecenia i czas/ }),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Dostosuj widok" }).first().click();
+      await page.getByLabel("Skróty branżowe").selectOption("standard");
       await page.getByText("Układ pulpitu", { exact: true }).click();
       await page.getByRole("button", { name: "W dół · Skróty" }).click();
       await page.getByRole("button", { name: "Pełna szerokość · Przychody" }).click();
@@ -282,6 +310,17 @@ try {
       await expect(page.getByText("Prognoza przepływów")).toBeVisible();
       await page.getByRole("button", { name: "Kto nie zapłacił?" }).click();
       await expect(page.getByText(/Termin · .*w bieżącym zestawieniu/)).toBeVisible();
+      await page.getByRole("button", { name: "Więcej pytań" }).click();
+      await page.getByRole("button", { name: "Przygotuj fakturę" }).click();
+      await expect(page.getByRole("link", { name: "Przygotuj kopię →" })).toHaveAttribute(
+        "href",
+        "/invoices/new?cloneFrom=" + invoice.id,
+      );
+      await page.getByRole("button", { name: "Porównaj miesiące" }).click();
+      await expect(page.getByText("Sprzedaż i zakupy brutto · PLN")).toBeVisible();
+      await page.getByRole("button", { name: "Co jeśli wydam 500 zł?" }).click();
+      await page.getByLabel("Wolne środki przed zakupem w PLN").fill("700");
+      await expect(page.getByText(/200,00.*Jednorazowy wydatek/)).toBeVisible();
       for (const field of ["Saldo konta", "VAT", "PIT lub CIT", "ZUS"])
         await page.getByLabel(field + " · zł", { exact: true }).fill("100");
       await page.getByLabel("Opóźnienie wpływów").selectOption("7");
@@ -291,6 +330,10 @@ try {
       await page.getByRole("button", { name: "Próba z CSV" }).click();
       await page.getByLabel("Próbny import CSV").setInputFiles("public/proba-faktur.csv");
       await expect(page.getByText(/Rozpoznane wiersze · 2/)).toBeVisible();
+      await page.getByText(/Dopasuj kolumny/).click();
+      await page.getByLabel("Źródło CSV").selectOption({ label: "Fakturownia" });
+      await expect(page.getByText(/Rozpoznane wiersze/)).toHaveCount(0);
+      await page.getByRole("button", { name: "Przelicz podgląd" }).click();
       await page.getByText("Sprawdź i zapisz partię (2)").click();
       await page.getByRole("button", { name: "Zapisz w archiwum (2)" }).click();
       page.once("dialog", (dialog) => dialog.accept());
@@ -341,13 +384,11 @@ try {
       await expect.poll(() => Boolean(value)).toBeTruthy();
       const phone = await browser.newPage({ viewport: { width: 375, height: 720 } });
       await phone.goto(base + "/capture#" + value);
-      await phone
-        .getByLabel("Zdjęcie dokumentu")
-        .setInputFiles({
-          name: "photo.jpg",
-          mimeType: "image/jpeg",
-          buffer: Buffer.from([255, 216, 255, 5, 4, 3]),
-        });
+      await phone.getByLabel("Zdjęcie dokumentu").setInputFiles({
+        name: "photo.jpg",
+        mimeType: "image/jpeg",
+        buffer: Buffer.from([255, 216, 255, 5, 4, 3]),
+      });
       await phone.getByRole("button", { name: "Prześlij do skrzynki" }).click();
       await expect(phone.getByText("Zdjęcie przekazane")).toBeVisible();
       await expect(page.getByText(/Zdjęcie z telefonu odebrane/)).toBeVisible({ timeout: 12000 });

@@ -8,11 +8,25 @@ import { navigationForCompany } from "@/lib/navigation";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { normalizePanels, movePanel, type Panels } from "@/lib/assistant/widgets";
-type Layout = { panels?: Panels; simple: boolean; accounting?: boolean; hidden: string[] };
+const industries = {
+  standard: { label: "Uniwersalny", links: [] as string[] },
+  service: { label: "Usługi", links: ["/orders", "/projects", "/offers"] },
+  trade: { label: "Handel", links: ["/warehouse", "/products", "/cost-reviews"] },
+  solo: { label: "Freelancer", links: ["/recurring", "/offers", "/reminders"] },
+};
+export const preferredLinks = (view: Layout) => industries[view.industry ?? "standard"].links;
+type Layout = {
+  industry?: keyof typeof industries;
+  panels?: Panels;
+  simple: boolean;
+  accounting?: boolean;
+  hidden: string[];
+};
 const defaults: Layout = { simple: false, hidden: [] };
 const compact = [
   "/dashboard",
   "/dashboard/assistant",
+  "/contractors",
   "/invoices",
   "/expenses",
   "/documents",
@@ -41,6 +55,7 @@ const essential = ["/dashboard", "/accountant/portal", "/settings/appearance", "
 function readLayout(raw: unknown): Layout {
   const v = raw as Layout;
   return {
+    industry: v?.industry && Object.hasOwn(industries, v.industry) ? v.industry : "standard",
     panels: v?.panels ? normalizePanels(v.panels) : undefined,
     simple: v?.simple === true,
     accounting: v?.accounting === true && !v?.simple,
@@ -156,6 +171,25 @@ export function ViewControls() {
                 : "Pełne menu firmy, w tym magazyn i projekty."}{" "}
             Zmiana widoku zachowuje uprawnienia. Gwiazdka przypina skrót do pulpitu.
           </p>
+          {!view.simple && !view.accounting && company?.currentUserRole !== "accountant" && (
+            <label className="block text-sm font-medium">
+              Skróty branżowe
+              <select
+                className="mt-1 block w-full rounded-lg border bg-background p-2"
+                value={view.industry ?? "standard"}
+                onChange={(e) => save({ ...view, industry: e.target.value as keyof typeof industries })}
+              >
+                {Object.entries(industries).map(([id, i]) => (
+                  <option value={id} key={id}>
+                    {i.label}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                Wybrane skróty pojawią się za ulubionymi na pulpicie.
+              </span>
+            </label>
+          )}
           <WidgetEditor />
           {navigationForCompany(company).map((g) => {
             const items = g.items.filter((i) => !essential.includes(i.href) && included(view, i.href));

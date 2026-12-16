@@ -1,14 +1,14 @@
 "use client";
-import { ViewControls } from "@/components/assistant/layout";
+import { ViewControls, useLayoutPrefs } from "@/components/assistant/layout";
 import { useEffect, useState } from "react";
 import { useAppStore } from "@/lib/store";
 import { Report } from "@/components/assistant/report";
-import { Monthly } from "@/components/assistant/monthly"
-import { Adviser } from "@/components/assistant/adviser"
+import { Monthly } from "@/components/assistant/monthly";
+import { Adviser } from "@/components/assistant/adviser";
 import { Planning, MonthCheck } from "@/components/assistant/planning";
 import { Trial } from "@/components/assistant/trial";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, Sparkles } from "lucide-react";
+import { RefreshCw, Sparkles, ListChecks, Wallet, ClipboardCheck, MessageCircle } from "lucide-react";
 import type { Analysis } from "@/lib/assistant/analysis";
 import { formatDate } from "@/lib/format";
 type Result = Analysis & { since: string; today: string; banking: boolean; limited: boolean; total: number };
@@ -17,6 +17,7 @@ export default function Assistant() {
   return id ? <Workspace key={id} id={id} /> : <p>Wybierz firmę.</p>;
 }
 function Workspace({ id }: { id: string }) {
+  const { masked } = useLayoutPrefs();
   const [test, setTest] = useState(false),
     [revision, setRevision] = useState(0),
     [data, setData] = useState<Result>(),
@@ -75,7 +76,7 @@ function Workspace({ id }: { id: string }) {
                   <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
                     <Sparkles size={20} />
                   </div>
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1">
                     <h2 className="text-lg font-semibold">Przegląd dokumentów</h2>
                     <p className="text-xs text-muted-foreground">
                       {formatDate(data.since)} – {formatDate(data.today)}
@@ -90,24 +91,49 @@ function Workspace({ id }: { id: string }) {
                     <RefreshCw size={16} />
                   </Button>
                 </div>
-                <dl className="mt-6 grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+                <dl className="mt-4 grid grid-cols-3 gap-1 border-y py-3 text-xs sm:gap-4 sm:text-sm">
                   {[
                     [data.documents, "W analizie"],
-                    [data.banking ? data.matched : "—", "Rozliczone przelewy"],
+                    [data.banking ? data.matched : "—", "Rozliczone wpłaty"],
                     [data.total, "Do przejrzenia"],
                   ].map(([n, label]) => (
-                    <div key={label} className="flex flex-col-reverse">
+                    <div
+                      key={label}
+                      className="flex min-w-0 flex-col-reverse justify-end gap-1 [overflow-wrap:anywhere]"
+                    >
                       <dt className="text-muted-foreground">{label}</dt>
                       <dd className="text-2xl font-semibold tabular-nums">{n}</dd>
                     </div>
                   ))}
                 </dl>
-                <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
-                  Analiza obejmuje zwykłe faktury i zweryfikowane koszty, pomija korekty, proformy i szkice.{" "}
-                  {data.banking
-                    ? "Przelewy częściowo rozliczone i zwroty są poza porównaniem."
-                    : "Brak dostępu do danych bankowych."}
-                </p>
+                <details className="mt-3 text-xs leading-relaxed text-muted-foreground">
+                  <summary className="cursor-pointer">Zakres analizy</summary>
+                  <p className="mt-2">
+                    Analiza obejmuje zwykłe faktury i zweryfikowane koszty, pomija korekty, proformy i szkice.{" "}
+                    {data.banking
+                      ? "Przelewy częściowo rozliczone i zwroty są poza porównaniem."
+                      : "Brak dostępu do danych bankowych."}
+                  </p>
+                </details>
+                <nav aria-label="Przejdź do sekcji" className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                  {[
+                    { id: "sprawy", label: "Sprawy", icon: ListChecks },
+                    { id: "pytania", label: "Zapytaj", icon: MessageCircle },
+                    { id: "srodki", label: "Płynność", icon: Wallet },
+                    { id: "zamkniecie", label: "Zamknięcie", icon: ClipboardCheck },
+                  ]
+                    .filter((item) => !masked || item.id !== "pytania")
+                    .map(({ id, label, icon: Icon }) => (
+                      <a
+                        key={id}
+                        href={"#" + id}
+                        className="flex min-h-10 items-center justify-center gap-1 rounded-lg border bg-card px-2 text-xs font-medium transition-colors hover:border-primary hover:text-primary sm:gap-2 sm:px-4 sm:text-sm"
+                      >
+                        <Icon className="size-4 shrink-0" aria-hidden="true" />
+                        {label}
+                      </a>
+                    ))}
+                </nav>
                 {(data.limited || data.total > data.tips.length) && (
                   <p role="status" className="mt-3 text-sm text-finance-warning">
                     {data.limited && "Wynik częściowy. Uwzględniono do 2001 ostatnich pozycji z każdego źródła. "}
@@ -115,11 +141,19 @@ function Workspace({ id }: { id: string }) {
                   </p>
                 )}
               </section>
-              <Adviser data={data} id={id} />
+              {!masked && (
+                <div id="pytania" className="scroll-mt-24">
+                  <Adviser data={data} id={id} />
+                </div>
+              )}
               <Planning data={data} />
-              <MonthCheck id={id} today={data.today} />
+              <div id="zamkniecie" className="scroll-mt-24">
+                <MonthCheck id={id} today={data.today} />
+              </div>
               <Monthly data={data} />
-              <Report data={data} />
+              <div id="sprawy" className="scroll-mt-24">
+                <Report data={data} />
+              </div>
             </>
           ) : (
             <p role="status">Porównuję dokumenty i terminy…</p>

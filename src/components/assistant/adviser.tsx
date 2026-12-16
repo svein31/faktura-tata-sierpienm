@@ -15,6 +15,7 @@ export function Adviser({
   id: string;
   data: Analysis & { aiEnabled?: boolean; total: number; limited: boolean };
 }) {
+  const [more, expand] = useState(false);
   const [query, edit] = useState(""),
     [question, ask] = useState("");
   const { masked } = useLayoutPrefs();
@@ -57,18 +58,27 @@ export function Adviser({
           "Najwięksi klienci",
           "Przygotuj fakturę",
           "Co jeśli wydam 500 zł?",
-        ].map((q) => (
-          <button
-            key={q}
-            className="rounded-full border px-3 py-2 text-xs hover:bg-muted"
-            onClick={() => {
-              edit(q);
-              ask(q);
-            }}
-          >
-            {q}
-          </button>
-        ))}
+        ]
+          .slice(0, more ? 8 : 3)
+          .map((q) => (
+            <button
+              key={q}
+              className="rounded-full border px-3 py-2 text-xs hover:bg-muted"
+              onClick={() => {
+                edit(q);
+                ask(q);
+              }}
+            >
+              {q}
+            </button>
+          ))}
+        <button
+          className="px-2 py-2 text-xs font-medium text-primary"
+          aria-expanded={more}
+          onClick={() => expand(!more)}
+        >
+          {more ? "Mniej pytań" : "Więcej pytań"}
+        </button>
       </div>
       <p className="text-xs text-muted-foreground">
         Lokalne rozpoznawanie tematu. Pokazuję pasujące sprawy z analizy firmy. Przycisk „Zapytaj” analizuje

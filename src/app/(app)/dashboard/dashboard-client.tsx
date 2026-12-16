@@ -2,7 +2,7 @@
 import {Day} from "@/components/assistant/day"
 import {Board} from "@/components/assistant/layout";
 
-import {ViewControls, AddMenu,useLayoutPrefs,shown} from "@/components/assistant/layout"
+import {preferredLinks,ViewControls, AddMenu,useLayoutPrefs,shown} from "@/components/assistant/layout"
 import {useWorkspacePreference} from "@/lib/use-workspace-preference"
 import {navigationForCompany} from "@/lib/navigation"
 import * as React from "react";
@@ -336,8 +336,10 @@ function QuickLinks({ canExport, canCreate }: { canExport: boolean; canCreate: b
         ]
       : []),
   ];
-  const custom=navigationForCompany(company).flatMap(g=>g.items).filter(i=>favorites.includes(i.href)&&!standard.some(s=>s.href===i.href)&&!["/dashboard","/dashboard/assistant"].includes(i.href)).map(i=>({title:i.label,href:i.href,hint:"Ulubione",icon:Star,color:"bg-primary/10 text-primary"}))
-  const links=[...standard,...custom].filter(i=>shown(view,i.href)).sort((a,b)=>Number(favorites.includes(b.href))-Number(favorites.includes(a.href)))
+  const industry=view.simple||view.accounting?[]:preferredLinks(view)
+  const custom=navigationForCompany(company).flatMap(g=>g.items).filter(i=>(industry.includes(i.href)||favorites.includes(i.href))&&!standard.some(s=>s.href===i.href)&&!["/dashboard","/dashboard/assistant"].includes(i.href)).map(i=>({title:i.label,href:i.href,hint:favorites.includes(i.href)?"Ulubione":"Branżowe",icon:Star,color:"bg-primary/10 text-primary"}))
+  const weight=(href:string)=>favorites.includes(href)?2:industry.includes(href)?1:0
+  const links=[...standard,...custom].filter(i=>shown(view,i.href)).sort((a,b)=>weight(b.href)-weight(a.href)).slice(0,view.simple?6:undefined)
   if(!links.length)return null
   return (
     <nav
