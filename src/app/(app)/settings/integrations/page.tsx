@@ -1,10 +1,11 @@
 "use client";
+import {BankConsent,type BankState} from "@/components/assistant/bank-consent";
 import { useEffect, useRef, useState } from "react";
 import { useAppStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { PageHeader } from "@/components/page-header";
-type Data = { keys: {id:string;name:string;prefix:string;revoked:boolean}[]; webhooks: {id:string;url:string;active:boolean}[]; deliveries: {id:string;status:string;attempts:number;lastError:string|null}[] };
+type Data = {bank?:BankState; providers?:[string,string][];keys: {id:string;name:string;prefix:string;revoked:boolean}[]; webhooks: {id:string;url:string;active:boolean}[]; deliveries: {id:string;status:string;attempts:number;lastError:string|null}[] };
 export default function IntegrationsPage() {
   const companyId = useAppStore(s => s.selectedCompanyId);
   const currentCompany = useRef(companyId); currentCompany.current = companyId;
@@ -24,6 +25,9 @@ export default function IntegrationsPage() {
     } catch(e) { setError(e instanceof Error ? e.message : "Błąd"); } finally {setBusy(false);}
   }
   return <div className="space-y-4"><PageHeader title="API i webhooki" description="API z zakresami dostępu dla wybranej firmy. Zarządzanie dostępne dla właściciela." />
+    {data?.providers&&<section className="surface-card space-y-3 p-4"><h2 className="text-lg font-semibold">Połączenia firmy</h2>
+      <p className="text-sm text-muted-foreground">Konfiguracja serwera dla wybranej firmy. Dostęp i ważność zgody są sprawdzane przy korzystaniu z usługi.</p>
+      {companyId&&data.bank&&<BankConsent key={companyId} id={companyId} initial={data.bank}/>}<dl className="divide-y text-sm">{data.providers.filter(([name])=>name!=="Bank"||!data.bank).map(([name,value])=><div key={name} className="flex flex-wrap justify-between gap-2 py-3"><dt className="font-semibold">{name}</dt><dd className={value?"text-primary":"text-muted-foreground"}>{value||"Brak konfiguracji"}</dd></div>)}</dl></section>}
     {error && <p role="alert">{error}</p>}{secret && <div className="rounded border p-3"><p>Skopiuj sekret — jest wyświetlany tylko raz.</p><code className="break-all">{secret}</code><Button onClick={() => setSecret("")}>Ukryj</Button></div>}
     {data && <><section className="space-y-2"><Label htmlFor="api-key-name">Nazwa klucza API</Label><Input id="api-key-name" value={name} onChange={e=>setName(e.target.value)} maxLength={80}/>{[["ksef:read", "Statusy KSeF"], ["documents:read", "Odczyt faktur"], ["catalogs:read", "Odczyt kontrahentów i produktów"]].map(([scope,label]) => <label key={scope} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={scopes.includes(scope)} onChange={e => setScopes(prev => e.target.checked ? [...prev,scope] : prev.filter(s => s !== scope))}/>{label}</label>)}<Button disabled={busy || !name.trim() || !scopes.length} onClick={()=>action("createKey")}>Utwórz klucz</Button>
       {data.keys.map(k=><p key={k.id}>{k.name} · {k.prefix}… · {k.revoked ? "unieważniony" : <Button disabled={busy} onClick={()=>action("revokeKey",k.id)}>Unieważnij</Button>}</p>)}

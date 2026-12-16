@@ -1,3 +1,4 @@
+import {companyWriteAccess} from "@/lib/company-write";
 import { parseOrderBody } from "@/lib/business-document-validation";
 import { documentWhere, newDocumentCompany, scopedContractor } from "@/lib/document-scope";
 import { prisma } from "@/lib/db";
@@ -44,7 +45,7 @@ export async function POST(req: Request) {
     const offerId = typeof body.offerId === "string" && body.offerId ? body.offerId : null;
 
     if (offerId && !await prisma.offer.findFirst({ where: { id: offerId, companyId, ...(!companyId ? { userId: user.id } : {}) } })) throw new ApiError(400, "Oferta nie należy do wybranej firmy.");
-    const order = await prisma.order.create({
+    const input = {
       data: {
         userId: user.id,
         companyId,
@@ -53,7 +54,17 @@ export async function POST(req: Request) {
         offerId,
         ...data,
       },
-    });
+    };
+    const external=/^(Allegro|BaseLinker|Shopify|WooCommerce)\//i.test(data.number);
+    const order = external ? await prisma.$transaction(async tx=>{
+      if(typeof body.totalNet!=="number"||data.totalNet<=0)throw new ApiError(400,"Podaj kwotę netto zamówienia.");
+      if(!companyId)throw new ApiError(400,"Wybierz firmę.");
+      await companyWriteAccess(tx,user.id,companyId,"canManageIntegrations");
+      await companyWriteAccess(tx,user.id,companyId,"canIssueInvoices");
+      if(!await tx.contractor.findFirst({where:{id:contractorId,companyId}}))throw new ApiError(400,"Przypisz klienta firmy.");
+      if(await tx.order.findFirst({where:{companyId,number:data.number}}))throw new ApiError(409,"Zamówienie jest już na liście. Odśwież zlecenia.");
+      return tx.order.create(input);
+    }).catch(e=>{if(e?.code==="P2034")throw new ApiError(409,"Dane się zmieniły. Odśwież zlecenia.");throw e}):await prisma.order.create(input);
 
     return json({ order: orderToDto(order) }, { status: 201 });
   } catch (e) {

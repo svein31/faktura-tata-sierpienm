@@ -1,3 +1,10 @@
+import { jpkOptions } from "@/lib/assistant/jpk-upload";
+import {consentView} from "@/lib/banking/consent";
+import {filingConfig} from "@/lib/assistant/filing";
+import {merchant} from "@/lib/assistant/blik";
+import {sources} from "@/lib/assistant/shops";
+import {smsConfig} from "@/lib/assistant/sms";
+import {bankFeed} from "@/lib/banking/feed";
 import { randomBytes } from "node:crypto";
 import { requireRecentAuth } from "@/lib/security-policy";
 import { prisma } from "@/lib/db";
@@ -15,13 +22,22 @@ async function access(companyId: unknown) {
 }
 export async function GET(req: Request) {
   try {
-    const { companyId } = await access(new URL(req.url).searchParams.get("companyId"));
+    const { companyId,user } = await access(new URL(req.url).searchParams.get("companyId"));
     const [keys, webhooks] = await Promise.all([
       prisma.publicApiKey.findMany({ where: { companyId }, select: { id: true, name: true, prefix: true, scopes: true, revoked: true, createdAt: true } }),
       prisma.statusWebhook.findMany({ where: { companyId }, select: { id: true, url: true, active: true, createdAt: true } }),
     ]);
     const deliveries = await prisma.webhookDelivery.findMany({ where: { webhookId: { in: webhooks.map(w => w.id) } }, select: { id: true, webhookId: true, status: true, attempts: true, lastError: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 30 });
-    return json({ keys, webhooks, deliveries });
+    const bank=bankFeed(companyId,process.env.BANK_STATEMENT_FEEDS);
+    const sms=smsConfig(companyId),blik=merchant(companyId),mf=filingConfig(companyId,user.id);
+    const providers=[
+      ["Bank",bank?("provider" in bank?"GoCardless · odczyt":"camt.053"):""],
+      ["BLIK",blik?.ownerId===user.id?(blik.live?"Stripe · produkcja":"Stripe · test"):""],
+      ["SMSAPI",sms?(sms.reportKey?"Wysyłka i raporty":"Wysyłka"):""],
+      ["Sklepy",sources(companyId).join(", ")],
+      ["Bramka MF",mf?[(mf.live?"Produkcja":"Test"),mf.submit?"PIT":"",jpkOptions(companyId,user.id,mf.live,"")?"JPK":"","status i UPO"].filter(Boolean).join(" · "):""]
+    ];
+    return json({ keys, webhooks, deliveries, providers,bank:await consentView(companyId,user.id) });
   } catch (e) { return handleApiError(e); }
 }
 export async function POST(req: Request) {

@@ -2,7 +2,8 @@ import type { reconcile } from "./reconciliation";
 import { requireCron } from "../cron";
 import { companyAccess } from "../company-write";
 import { prisma } from "../db";
-import { bankFeed, readBankFeed } from "./feed";
+import { activeFeed } from "./consent";
+import { readBankFeed } from "./feed";
 import { ApiError } from "../api";
 import { objectId } from "../company-scope";
 export function exactReceipts(rows: ReturnType<typeof reconcile>) {
@@ -47,7 +48,7 @@ export async function scheduledFeed(req: Request) {
   const companyId = req.headers.get("x-fp-sync");
   if (!objectId(companyId)) throw new ApiError(400, "Nieznana firma.");
   const config = process.env.BANK_STATEMENT_FEEDS,
-    feed = bankFeed(companyId, config);
+    feed = await activeFeed(companyId, config);
   const id = feed && JSON.parse(config!)[companyId]?.syncOwnerId;
   if (
     !feed ||
@@ -76,5 +77,5 @@ export async function scheduledFeed(req: Request) {
     applyPayments: true,
     reviewMode: true,
   };
-  return { user, body };
+  return { user, body, reviewOnly: "provider" in feed };
 }

@@ -6,7 +6,7 @@ export async function deleteUserAccount(userId: string, db: PrismaClient = prism
   await db.$transaction(async tx => {
     const companies = await tx.companyProfile.findMany({ where: { userId }, select: { id: true } });
     await tx.workspaceCommand.deleteMany({
-      where: { action: { in: ["draft.encrypted.v1", "flows.v1"] }, OR: [{userId}, {companyId: {in: companies.map(c=>c.id)}}] },
+      where: { action: { in: ["draft.encrypted.v1", "flows.v1","blik.v1","filing.v1","ais.v1"] }, OR: [{userId}, {companyId: {in: companies.map(c=>c.id)}}] },
     });
     await tx.auditLog.deleteMany({
       where: { OR: [{ userId }, { companyId: { in: companies.map(company => company.id) } }] },

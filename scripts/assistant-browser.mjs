@@ -1,3 +1,4 @@
+import jpkFixtures from "./jpk-fixtures.cjs";
 /** Run against a local build and a disposable MongoDB replica set only. */
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
@@ -138,6 +139,7 @@ try {
       receivedAt: date,
     },
   });
+  if(process.argv.includes("--providers"))env.FP_EDEKLARACJE=JSON.stringify({[company.id]:{ownerId:owner.id,mode:"test",submit:true,...jpkFixtures.testJpk()}});
   console.log("Created fixtures");
   server = spawn(
     process.execPath,
@@ -187,7 +189,10 @@ try {
 
   const companyId = company.id,
     month = date.slice(0, 7);
-  if(process.argv.includes("--workflows")){
+  if(process.argv.includes("--providers")){
+    const {providers}=await import("./provider-checks.mjs");
+    await providers({api,page,owner,other,companyId,invoice,portalToken,buyer,uri,db,errors,base});
+  }else if(process.argv.includes("--workflows")){
     const {checkWorkflows}=await import("./workflow-checks.mjs")
     await checkWorkflows({api,base,context,owner,other,companyId,company,password,page,db,errors})
   }else{

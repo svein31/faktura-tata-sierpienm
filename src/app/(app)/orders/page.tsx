@@ -76,6 +76,8 @@ export default function OrdersPage() {
   const [formTitle, setFormTitle] = React.useState("");
   const [formNumber, setFormNumber] = React.useState("");
   const [formStatus, setFormStatus] = React.useState<OrderStatus>("in_progress");
+  const [shopNet,setShopNet]=React.useState("");
+  const shopOrder=/^(Allegro|BaseLinker|Shopify|WooCommerce)\//i.test(formNumber.trim());
   const [formTotalGross, setFormTotalGross] = React.useState("5000");
   const [formHourlyRate, setFormHourlyRate] = React.useState("150");
   const [formCurrency, setFormCurrency] = React.useState<Currency>("PLN");
@@ -135,7 +137,7 @@ export default function OrdersPage() {
     setFormTitle("Realizacja zlecenia programistycznego");
     setFormNumber(`ZL/${new Date().getFullYear()}/${Date.now().toString().slice(-4)}`);
     setFormStatus("in_progress");
-    setFormTotalGross("5000");
+    setShopNet("");setFormTotalGross("5000");
     setFormHourlyRate("150");
     setFormCurrency("PLN");
     setFormNotes("");
@@ -152,7 +154,7 @@ export default function OrdersPage() {
     setEditingOrder(order);
     setFormContractorId(order.contractorId || "");
     setFormTitle(order.title);
-    setFormNumber(order.number);
+    setShopNet(String(order.totalNet??""));setFormNumber(order.number);
     setFormStatus(order.status);
     setFormTotalGross(order.totalGross ? String(order.totalGross) : "0");
     setFormHourlyRate(order.hourlyRate ? String(order.hourlyRate) : "0");
@@ -174,7 +176,11 @@ export default function OrdersPage() {
       return;
     }
 
+    if(shopOrder&&(!/^\d+([.,]\d{1,2})?$/.test(shopNet)||Number(shopNet.replace(",","."))<=0||Number(shopNet.replace(",","."))>Number(formTotalGross))){
+      toast("error","Sprawdź kwotę netto","Przepisz wartość netto z zamówienia sklepu.");return;
+    }
     const payload = {
+      ...(shopOrder?{totalNet:Number(shopNet.replace(",","."))}:{}),
       contractorId: formContractorId,
       title: formTitle,
       number: formNumber,
@@ -627,6 +633,7 @@ export default function OrdersPage() {
 
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
+              {shopOrder&&<label>Netto ze sklepu<Input inputMode="decimal" value={shopNet} onChange={e=>setShopNet(e.target.value)}/></label>}
               <Label>Wycena brutto</Label>
               <Input
                 type="number"

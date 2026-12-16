@@ -16,6 +16,12 @@ export async function GET(req: Request) {
     const user = await getSessionUser(); if (!user) throw new ApiError(401, "Nieautoryzowany.");
     const params = new URL(req.url).searchParams;
     const { company } = await companyAccess(prisma, user.id, params.get("companyId"), "canExport");
+    if (params.get("report") === "clients") {
+      const { clientReport } = await import("@/lib/assistant/client-report");
+      const report = await prisma.$transaction(tx => clientReport(tx, company.id), { timeout: 15000 });
+      await companyAccess(prisma, user.id, company.id, "canExport");
+      return json(report);
+    }
     const projectId = params.get("projectId"), cursor = params.get("cursor");
     if (cursor && !objectId(cursor)) throw new ApiError(400, "Nieprawidłowa strona.");
     if (projectId) {
