@@ -21,7 +21,7 @@ export function CategoryHint({
   const key = supplier(String(contractorName || ""), String(nip || ""));
   const [state, set] = useState<Meta>();
   const [message, tell] = useState(""),
-    [busy, wait] = useState(false);
+    [busy, wait] = useState(Boolean(key));
   async function check(action: string, signal?: AbortSignal) {
     wait(true);
     tell("");

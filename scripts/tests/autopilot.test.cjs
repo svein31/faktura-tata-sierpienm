@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { inspect } = require("../../src/lib/assistant/analysis");
 const { outlook, safeguards } = require("../../src/lib/assistant/outlook");
 const { supplier } = require("../../src/lib/assistant/rules");
-const { comparison, requestTopic } = require("../../src/lib/assistant/advice");
+const { comparison, requestTopic, expensePrice, parsePln } = require("../../src/lib/assistant/advice");
 const { aiSettings, aiContext, explain } = require("../../src/lib/assistant/explain");
 const { mapping, convert } = require("../../src/lib/assistant/migration");
 const { trial } = require("../../src/lib/assistant/trial");
@@ -148,4 +148,42 @@ test("offline quote totals use cents and produce supported dictation", async () 
   assert.equal(q.gross, 1903);
   assert.equal(parseDictation(q.text).quantity, 1.5);
   assert.equal(line("Projekt", "-1", "12", "23", "h"), undefined);
+});
+
+test("expense simulation rejects ambiguous numbers, signs and fractional grosze", () => {
+  assert.equal(requestTopic("Co jeśli wydam w tym miesiącu 500 zł?"), "expense");
+  assert.equal(expensePrice("Co jeśli wydam 1 200,50 zł?"), 120050);
+  assert.equal(expensePrice("Kupię za 19.9PLN"), 1990);
+  assert.equal(parsePln("0,05"), 5);
+  for (const amount of [
+    "-100 zł",
+    "− 50 zł",
+    "500 zł lub 200 zł",
+    "2.500 zł",
+    "1,250.99 zł",
+    "10 20 zł",
+    "0 zł",
+    "1.999 PLN",
+    "99 złotówek",
+    "5 EUR i 50 zł",
+  ]) {
+    assert.equal(expensePrice("Co jeśli wydam " + amount + "?"), null, amount);
+  }
+});
+test("CSV refuses contradictory payment states and malformed amounts before archiving", () => {
+  const csv = [
+    "Numer;Data;Brutto;Waluta;Zapłacono;Status",
+    "A;2026-03-01;50;PLN;50;unpaid",
+    "B;2026-03-01;51;PLN;0;partial",
+    "C;2026-03-01;55;PLN;25;credit note",
+    "D;2026-03-01;2 50;PLN;0;issued",
+    "E;2026-03-01;1 250,00;PLN;25;partial",
+  ].join("\n");
+  const input = mapping(csv, "sale", 0);
+  const result = trial(convert(input, input.map), date, "sale");
+  assert.equal(result.issues.length, 4);
+  assert.deepEqual(
+    result.valid.map((r) => [r.number, r.gross, r.paid]),
+    [["E", 1250, 25]],
+  );
 });

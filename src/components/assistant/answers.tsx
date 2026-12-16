@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import type { Analysis } from "@/lib/assistant/analysis";
-import { normalize, requestTopic } from "@/lib/assistant/advice";
+import { normalize, requestTopic, expensePrice, parsePln } from "@/lib/assistant/advice";
 import { useAppStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 const pln = (cents: number) => (cents / 100).toLocaleString("pl-PL", { style: "currency", currency: "PLN" });
@@ -13,14 +13,11 @@ export function Answer({ data, question }: { data: Analysis; question: string })
   const [balance, set] = useState("");
   const [start, previous] = data.comparison.periods;
   const topic = requestTopic(question);
-  const [price, cost] = [question.match(/(\d[\d ]*(?:[.,]\d{1,2})?)\s*(?:zł|pln)/i)?.[1], balance].map((v) =>
-    /^\d{1,10}([.,]\d{1,2})?$/.test((v || "").replaceAll(" ", ""))
-      ? Math.round(Number(v!.replaceAll(" ", "").replace(",", ".")) * 100)
-      : null,
-  );
+  const price = expensePrice(question);
+  const cost = parsePln(balance);
   if (topic === "expense")
     return price === null ? (
-      <p>Podaj kwotę z walutą, np. „Co jeśli wydam 500 zł?”.</p>
+      <p>Podaj jedną dodatnią kwotę z walutą, np. „Co jeśli wydam 500 zł?”.</p>
     ) : (
       <div className="space-y-2">
         <label>
@@ -105,7 +102,7 @@ export function Answer({ data, question }: { data: Analysis; question: string })
     );
   }
   if (topic !== "clone") return null;
-  const lastMonth = /poprzedni|miesiac temu|zesz[lł]/i.test(question);
+  const lastMonth = /poprzedni|miesiac temu|zeszl/.test(normalize(question));
   const matches = rows.filter((c) => (!lastMonth || c.previous) && normalize(c.name).includes(normalize(search)));
   const named = matches.filter(
     (c) => normalize(c.name).length >= 3 && normalize(question).includes(normalize(c.name)),

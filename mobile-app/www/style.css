@@ -151,3 +151,9 @@ output {
 summary::marker {
   content: "";
 }
+summary > span::after {
+  content: "＋";
+}
+details[open] > summary > span::after {
+  content: "−";
+}

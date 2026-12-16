@@ -16,13 +16,11 @@ export function Mapper({
   const [source, pick] = useState(0);
   const input = mapping(text, kind, source);
   const [map, set] = useState(input.map);
+  const [initialOpen] = useState(() => map.slice(0, 4).includes(-1) || (map[4] < 0 && map[5] < 0) || undefined);
   const [error, warn] = useState("");
   const control = "mt-1 h-10 w-full min-w-0 rounded-lg border bg-background px-2";
   return (
-    <details
-      className="space-y-3 rounded-xl border p-3"
-      open={map.slice(0, 4).includes(-1) || (map[4] < 0 && map[5] < 0) || undefined}
-    >
+    <details className="space-y-3 rounded-xl border p-3" open={initialOpen}>
       <summary className="cursor-pointer font-medium">Dopasuj kolumny · {input.rows.length} wierszy</summary>
       <label className="block">
         Źródło CSV
