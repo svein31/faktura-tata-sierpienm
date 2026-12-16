@@ -1,5 +1,6 @@
 "use client";
 
+import { CompanyMessage } from "./company-message";
 import * as React from "react";
 import { Mail, CheckCircle2, Clock, Send, FileText, FileCode2, AlertCircle, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -238,6 +239,7 @@ export function SendInvoiceEmailCard({
                   Przywróć domyślny szablon
                 </button>
               </div>
+              <CompanyMessage key={invoice.id} invoice={invoice} companyName={companyName} apply={setMessageBody}/>
               <Textarea
                 id="email-body"
                 rows={4}

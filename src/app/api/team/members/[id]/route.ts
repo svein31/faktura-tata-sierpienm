@@ -19,7 +19,7 @@ async function mutate(req:Request,{params}:Ctx,remove:boolean){try{
   const company=await tx.companyProfile.findUniqueOrThrow({where:{id:current.companyId}});
   if(remove&&company.userId===current.userId)throw new ApiError(400,"Nie można usunąć członkostwa założyciela firmy.");
   let result=null;if(remove)await tx.companyMember.delete({where:{id}});else result=await tx.companyMember.update({where:{id},data:{role:grant!.role,...grant!.permissions},include:{user:{select:{id:true,name:true,email:true}}}});
-  await recordAuditLog({client:tx,companyId:current.companyId,userId:user.id,userName:user.name,userEmail:user.email,action:remove?"team_revoke":"team_permission_change",entityType:"team",entityId:id,details:{targetUserId:current.userId,newRole:grant?.role}});
+  await recordAuditLog({client:tx,companyId:current.companyId,userId:user.id,userName:user.name,userEmail:user.email,action:remove?"team_revoke":"team_permission_change",entityType:"team",entityId:id,details:{targetUserId:current.userId,previousRole:current.role,newRole:grant?.role,changed:grant?Object.keys(grant.permissions).filter(k=>current[k as keyof typeof current]!==grant.permissions[k as keyof typeof grant.permissions]):[]}});
   return result;
  });return json(remove?{ok:true}:{member:companyMemberToDto(member)});
 }catch(e){return handleApiError(e);}}

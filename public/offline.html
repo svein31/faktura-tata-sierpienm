@@ -1,1 +1,152 @@
-<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Brak połączenia · FakturaProsto</title><style>body{font:16px system-ui;background:#0b1020;color:#edf2ff;display:grid;place-items:center;min-height:90vh;margin:0;padding:24px}main{max-width:420px}a{display:inline-block;background:#4659ee;color:white;padding:12px 18px;border-radius:10px;text-decoration:none}p{line-height:1.6;color:#b8c4dd}</style><main><h1>Brak połączenia</h1><p>Połącz się z internetem, aby otworzyć dokumenty i zapisać zmiany. Dane faktur nie są przechowywane w pamięci offline tej aplikacji.</p><a href="/dashboard">Spróbuj ponownie</a></main></html>
+<!doctype html>
+<html lang="pl">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Szkic bez sieci · FakturaProsto</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font: 16px/1.5 system-ui;
+      background: #111720;
+      color: #edf2ff;
+      padding: 18px;
+      margin: auto;
+      max-width: 550px;
+    }
+    main {
+      background: #1b2431;
+      border: 1px solid #354254;
+      border-radius: 20px;
+      padding: 20px;
+    }
+    a,
+    button {
+      display: inline-block;
+      background: #a4d8ff;
+      color: #10273c;
+      border: 0;
+      padding: 12px 16px;
+      border-radius: 10px;
+      text-decoration: none;
+      font: inherit;
+      font-weight: 600;
+    }
+    a {
+      margin-top: 20px;
+    }
+    p {
+      color: #c4cfdf;
+    }
+    input,
+    select {
+      width: 100%;
+      margin: 4px 0 14px;
+      padding: 12px;
+      border: 1px solid #57677b;
+      border-radius: 8px;
+      color: inherit;
+      background: #111720;
+      font: inherit;
+    }
+    summary {
+      cursor: pointer;
+    }
+    h1 {
+      font-size: 24px;
+    }
+  </style>
+  <main>
+    <b>FakturaProsto</b>
+    <h1>Praca bez internetu</h1>
+    <p>
+      Możesz zapisać jedną pozycję sprzedaży w PLN na tym urządzeniu. Po połączeniu otwórz nową fakturę i wybierz
+      „Historia szkicu i synchronizacja”.
+    </p>
+    <details open>
+      <summary>Szybki szkic offline</summary>
+      <form id="draft" autocomplete="off">
+        <label>NIP Twojej firmy<input name="nip" inputmode="numeric" pattern="[0-9]{10}" required /></label>
+        <label>Nazwa usługi lub produktu<input name="item" maxlength="140" required /></label>
+        <label
+          >Ilość<input name="qty" type="number" step="0.001" min="0.001" max="99999" value="1" required
+        /></label>
+        <label
+          >Cena netto w PLN<input name="price" type="number" step="0.01" min="0.01" max="9999999" required
+        /></label>
+        <label
+          >VAT<select name="rate">
+            <option>23</option>
+            <option>8</option>
+            <option>5</option>
+            <option>0</option>
+          </select></label
+        >
+        <label
+          >Osobne hasło do szkicu (min. 12 znaków)<input
+            name="key"
+            type="password"
+            minlength="12"
+            maxlength="160"
+            autocomplete="new-password"
+            required
+        /></label>
+        <button disabled id="save">Zaszyfruj i zapisz</button>
+      </form>
+      <p role="status" id="status">Nie można zapisać szkicu bez obsługi szyfrowania.</p>
+    </details>
+    <a href="/invoices/new">Otwórz nową fakturę</a> <a href="/dashboard">Pulpit</a>
+  </main>
+  <script>
+    const form = document.querySelector("#draft"),
+      statusText = document.querySelector("#status"),
+      button = document.querySelector("#save");
+    if (crypto.subtle) {
+      statusText.textContent = "Hasło będzie potrzebne do odczytu. Szkic nie jest wystawioną fakturą.";
+      button.disabled = false;
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        button.disabled = true;
+        try {
+          const f = new FormData(form),
+            enc = new TextEncoder();
+          const salt = crypto.getRandomValues(new Uint8Array(16)),
+            iv = crypto.getRandomValues(new Uint8Array(12));
+          const secret = await crypto.subtle.importKey("raw", enc.encode(f.get("key")), "PBKDF2", false, [
+            "deriveKey",
+          ]);
+          const key = await crypto.subtle.deriveKey(
+            { name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256" },
+            secret,
+            { name: "AES-GCM", length: 256 },
+            false,
+            ["encrypt"],
+          );
+          const raw = JSON.stringify({
+            name: f.get("item").trim(),
+            quantity: Number(f.get("qty")),
+            netPrice: Number(f.get("price")),
+            vatRate: f.get("rate"),
+          });
+          const cipher = await crypto.subtle.encrypt(
+            { name: "AES-GCM", iv, additionalData: enc.encode("fp:quick:" + f.get("nip")) },
+            key,
+            enc.encode(raw),
+          );
+          if (localStorage.getItem("fp:quick"))
+            throw Error("W tym profilu jest już szkic. Wczytaj go po połączeniu, aby nie stracić zmian.");
+          localStorage.setItem(
+            "fp:quick",
+            "v1." + btoa(String.fromCharCode(...salt, ...iv, ...new Uint8Array(cipher))),
+          );
+          form.reset();
+          statusText.textContent = "Zapisano lokalnie. Otwórz nową fakturę po odzyskaniu połączenia.";
+        } catch (err) {
+          statusText.textContent = err.message || "Nie udało się zapisać.";
+        } finally {
+          button.disabled = false;
+        }
+      };
+    }
+  </script>
+</html>

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { SpokenDocument, type SpeechProps } from "./spoken-document";
 import { Mic } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -17,9 +18,11 @@ type Recognition = {
 type Engine = new () => Recognition;
 export function Voice({
   add,
+  document,
   disabled,
 }: {
-  add: (line: NonNullable<ReturnType<typeof parseDictation>>) => void;
+  document?: SpeechProps;
+  add?: (line: NonNullable<ReturnType<typeof parseDictation>>) => void;
   disabled?: boolean;
 }) {
   const ref = useRef<Recognition | undefined>(undefined);
@@ -83,7 +86,7 @@ export function Voice({
           setBusy(false);
         }}
       >
-        <Mic size={15} /> Podyktuj
+        <Mic size={15} /> {document ? "Podyktuj fakturę" : "Podyktuj"}
       </Button>
       <Dialog
         open={open}
@@ -91,8 +94,12 @@ export function Voice({
           stop();
           setOpen(false);
         }}
-        title="Podyktuj pozycję"
-        description="Powiedz na przykład „Projekt logo 2 godziny po 150 zł netto VAT 23 procent”."
+        title={document ? "Podyktuj fakturę" : "Podyktuj pozycję"}
+        description={
+          document
+            ? "Wystaw fakturę dla firmy Kowalski za projekt logo 3500 zł netto, VAT 23%, termin płatności 14 dni, przelewem"
+            : "Powiedz na przykład „Projekt logo 2 godziny po 150 zł netto VAT 23 procent”."
+        }
       >
         <div className="space-y-4 pb-3 text-sm">
           <p className="text-muted-foreground">
@@ -104,35 +111,51 @@ export function Voice({
           </Button>
           {error && <p role="status">{error}</p>}
           <label className="block">
-            Treść pozycji
+            {document ? "Treść polecenia" : "Treść pozycji"}
             <Input
               value={text}
               onChange={(e) => setText(e.target.value)}
-              maxLength={260}
-              placeholder="Projekt logo 2 godziny po 150 zł netto VAT 23%"
+              maxLength={document ? 1200 : 260}
+              placeholder={document ? "Faktura dla… za…" : "Projekt logo 2 godziny po 150 zł netto VAT 23%"}
             />
           </label>
-          {text &&
-            (result ? (
-              <p className="rounded-xl bg-muted p-4 break-words">
-                {result.name} · {result.quantity} {result.unit} × {formatMoney(result.netPrice)} netto · VAT{" "}
-                {result.vatRate}%
-              </p>
-            ) : (
-              <p>Sprawdź kolejność danych. Użyj cyfr, określenia „netto” i stawki VAT.</p>
-            ))}
-          <Button
-            type="button"
-            disabled={!result || busy || disabled}
-            onClick={() => {
-              if (result) {
-                add(result);
+          {document ? (
+            <SpokenDocument
+              key={text}
+              text={text}
+              buyers={document.buyers}
+              disabled={busy || !!disabled}
+              apply={(...values) => {
+                document.apply(...values);
+                stop();
                 setOpen(false);
-              }
-            }}
-          >
-            Dodaj do formularza
-          </Button>
+              }}
+            />
+          ) : (
+            <>
+              {text &&
+                (result ? (
+                  <p className="rounded-xl bg-muted p-4 break-words">
+                    {result.name} · {result.quantity} {result.unit} × {formatMoney(result.netPrice)} netto · VAT{" "}
+                    {result.vatRate}%
+                  </p>
+                ) : (
+                  <p>Sprawdź kolejność danych. Użyj cyfr, określenia „netto” i stawki VAT.</p>
+                ))}
+              <Button
+                type="button"
+                disabled={!result || busy || disabled}
+                onClick={() => {
+                  if (result && add) {
+                    add(result);
+                    setOpen(false);
+                  }
+                }}
+              >
+                Dodaj do formularza
+              </Button>
+            </>
+          )}
         </div>
       </Dialog>
     </>

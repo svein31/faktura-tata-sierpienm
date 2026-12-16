@@ -10,6 +10,11 @@ export async function GET(req: Request) {
     const user = await getSessionUser(); if (!user) throw new ApiError(401, "Nieautoryzowany.");
     const query = new URL(req.url).searchParams;
     const { company, role } = await companyAccess(prisma, user.id, query.get("companyId"));
+    if(query.get("active")==="1"){
+      const setting=await prisma.pdfTemplateSetting.findUnique({where:{id:company.id},select:{templateId:true}})
+      const template=setting?.templateId?await prisma.pdfTemplateVersion.findFirst({where:{id:setting.templateId,companyId:company.id},select:{config:true}}):null
+      return json({config:template?.config??DEFAULT_PRINT_CONFIG})
+    }
     const cursor = query.get("cursor");
     if (cursor && (!/^\d+$/.test(cursor) || !Number.isSafeInteger(Number(cursor)))) throw new ApiError(400, "Nieprawidłowa strona.");
     const [setting, versions] = await Promise.all([

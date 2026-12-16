@@ -1,5 +1,6 @@
 "use client";
 
+import { CompanyMessage } from "./company-message";
 import * as React from "react";
 import {
   Mail,
@@ -575,6 +576,7 @@ EMAIL_FROM  = "FakturaProsto <faktury@twojadomena.pl>"`}
               <Label htmlFor="emailBody" className="text-xs font-semibold">
                 Treść wiadomości
               </Label>
+              <CompanyMessage key={invoice.id} invoice={invoice} companyName={companyName} apply={setMessageBody}/>
               <Textarea
                 id="emailBody"
                 rows={5}

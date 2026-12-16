@@ -22,6 +22,7 @@ import { Input, Label, Textarea } from "@/components/ui/input";
 import type { Invoice, Offer, InvoiceLine, OfferLine, Currency } from "@/lib/types";
 
 interface PartyInfo {
+  accent?:string;footer?:string;signature?:string;logo?:string;
   name: string;
   nip: string;
   street: string;
@@ -321,8 +322,10 @@ function PortalContent({token}:{token:string}){
                 Sprzedawca / Wystawca
               </div>
               <div style={{ fontWeight: 700, fontSize: "1rem", color: "#0f172a" }}>
-                {seller?.name || "Wystawca"}
+                {seller?.logo&&<img src={seller.logo} className="mb-3 max-h-14 max-w-36" alt="Logo wystawcy"/>}
+                <span style={{color:seller?.accent}}>{seller?.name || "Wystawca"}</span>
               </div>
+              {docType==="offer"&&<p className="text-xs break-words">{seller?.footer} {seller?.signature}</p>}
               {seller?.nip && <div style={{ fontSize: "0.875rem", color: "#475569" }}>NIP: {seller.nip}</div>}
               {seller?.street && (
                 <div style={{ fontSize: "0.875rem", color: "#475569" }}>

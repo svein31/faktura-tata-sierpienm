@@ -1,4 +1,5 @@
 "use client";
+import {AccessEvents} from "@/components/access-events";
 import {Day} from "@/components/assistant/day"
 import {Board} from "@/components/assistant/layout";
 
@@ -91,6 +92,7 @@ export default function DashboardClient({ initialOverview }: { initialOverview?:
     data?.ksefQueue.filter((t) => t.status === "failed" || t.status === "verify_needed").length ?? 0;
   return (
     <div className="space-y-5">
+      <AccessEvents banner/>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold tracking-tight lg:text-[28px]">Przegląd</h1>
         <div className="flex flex-wrap items-center gap-2">

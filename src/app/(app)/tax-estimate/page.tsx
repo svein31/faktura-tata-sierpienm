@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import {useSessionUser} from "@/lib/session-context";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore } from "@/lib/store";
 import { PageHeader } from "@/components/page-header";
@@ -206,6 +207,7 @@ function Payments({ period, paid, update }: { period: string; paid: Paid[]; upda
 }
 
 export default function TaxEstimatePage() {
+  const uid=useSessionUser().id;
   const companyId = useAppStore((s) => s.selectedCompanyId);
   const [period, setPeriod] = useState(new Date().toISOString().slice(0, 7));
   const [mode, setMode] = useState<Scenario["mode"]>("skala");
@@ -213,9 +215,11 @@ export default function TaxEstimatePage() {
     const q = new URLSearchParams(location.search);
     const requested = q.get("month") || "";
     if (validPeriod.test(requested)) setPeriod(requested);
-    const tax = q.get("mode");
+    let tax=q.get("mode");
+    if(!tax)try{tax=JSON.parse(localStorage.getItem("fp:setup:"+uid+":"+companyId)||"{}").tax}catch{}
+    setMode("skala");
     if (tax === "cit" || tax === "liniowy" || tax === "ryczalt" || tax === "skala") setMode(tax);
-  }, []);
+  }, [companyId,uid]);
   return (
     <div className="min-w-0 space-y-4 text-sm">
       <PageHeader

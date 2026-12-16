@@ -1,4 +1,5 @@
 "use client";
+import {BrandPreview} from "@/components/company/brand-preview";
 import * as React from "react";
 import { useAppStore } from "@/lib/store";
 import { PageHeader } from "@/components/page-header";
@@ -41,8 +42,9 @@ function Editor({ companyId }: { companyId: string }) {
       <legend>Nowa wersja szablonu</legend>
       <label>Nazwa<Input value={name} maxLength={100} onChange={e => setName(e.target.value)} /></label>
       <label>Kolor akcentu<Input type="color" value={config.accentColor} onChange={e => setConfig(prev => ({ ...prev, accentColor: e.target.value }))} /></label>
-      <label>Układ<Select value={config.layout} onChange={e => setConfig(prev => ({ ...prev, layout: e.target.value as PrintConfig["layout"] }))}><option value="classic">Klasyczny</option><option value="compact">Kompaktowy</option></Select></label>
+      <label>Układ<Select value={config.layout} onChange={e => setConfig(prev => ({ ...prev, layout: e.target.value as PrintConfig["layout"] }))}><option value="classic">Klasyczny</option><option value="compact">Kompaktowy</option><option value="band">Pasek</option><option value="frame">Ramka</option></Select></label>
       <label>Stopka<Input value={config.footerText} maxLength={150} onChange={e => setConfig(prev => ({ ...prev, footerText: e.target.value }))} /></label>
+      <BrandPreview config={config} set={setConfig}/>
       <Button disabled={!name.trim()} onClick={save}>Zapisz nową wersję</Button>
     </fieldset>
     <p className="text-sm">Dane firmy i nabywcy są zapisywane przy wystawieniu dokumentu. Starsze dokumenty bez zapisanego wydruku otrzymają dane dostępne przy pierwszym pobraniu — nie odtwarzamy nieznanej historii.</p>

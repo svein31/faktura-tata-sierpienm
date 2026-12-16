@@ -1,5 +1,6 @@
 "use client";
 
+import {QuickSetup} from "@/components/onboarding/setup-lazy";
 import * as React from "react";
 import Link from "next/link";
 import { ArrowRight, Building2, CheckCircle2, Eye, FilePenLine, ListChecks, Play, ShieldCheck, X } from "lucide-react";
@@ -125,6 +126,7 @@ export function OnboardingBanner({ savedDocument = null }: { savedDocument?: Onb
                 <ArrowRight aria-hidden="true" className="size-4" />
               </Link>
             ))}
+          <QuickSetup/>
           {!ready.companyReady && !ready.savedDocument && ready.canCreate && (
             <Link
               prefetch={false}

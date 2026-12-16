@@ -1,5 +1,6 @@
 "use client";
 
+import {indexContractors,filterOffers} from "@/lib/offer-index";
 import { SummaryCurrency } from "@/components/summary-currency";
 import * as React from "react";
 import { useRouter } from "next/navigation";
@@ -54,8 +55,9 @@ export default function OffersPage() {
   const scopeRef = React.useRef(scope);
   scopeRef.current = scope;
   React.useEffect(() => { setModalOpen(false); setToDelete(null); }, [scope]);
-  const { contractors: allContractors } = useAppStore();
-  const contractors = allContractors.filter(c => !c.companyId || c.companyId === scope);
+  const allContractors=useAppStore(s=>s.contractors);
+  const contractors=React.useMemo(()=>allContractors.filter(c=>!c.companyId||c.companyId===scope),[scope,allContractors]);
+  const buyers=React.useMemo(()=>indexContractors(contractors),[contractors]);
 
   const [offers, setOffers] = React.useState<Offer[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -246,14 +248,9 @@ export default function OffersPage() {
     } catch (e) { toast("error", "Błąd", e instanceof Error ? e.message : "Nie udało się skopiować linku."); }
   };
 
-  const filtered = offers.filter((o) => {
-    if (statusFilter !== "all" && o.status !== statusFilter) return false;
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    const ctr = contractors.find((c) => c.id === o.contractorId)?.name || "";
-    return `${o.number} ${o.title} ${ctr}`.toLowerCase().includes(q);
-  });
-
+  const filtered=React.useMemo(()=>filterOffers(offers,buyers,search,statusFilter),[offers,buyers,search,statusFilter]);
+  const [limit,extend]=React.useState(50)
+  React.useEffect(()=>extend(50),[scope,search,statusFilter])
   const totalAcceptedValue = offers.filter(o => o.currency === summaryCurrency)
     .filter((o) => o.status === "accepted" || o.status === "converted")
     .reduce((sum, o) => sum + o.totalGross, 0);
@@ -339,8 +336,8 @@ export default function OffersPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/40">
-              {filtered.map((offer) => {
-                const ctr = contractors.find((c) => c.id === offer.contractorId);
+              {filtered.slice(0,limit).map((offer) => {
+                const ctr = buyers.get(offer.contractorId||"");
                 const isExpired = new Date(offer.validUntil) < new Date() && offer.status === "sent";
                 return (
                   <tr key={offer.id} className="hover:bg-muted/20 transition-colors">
@@ -432,6 +429,7 @@ export default function OffersPage() {
             </tbody>
           </table>
 
+          {limit<filtered.length&&<Button variant="outline" className="m-2" onClick={()=>extend(limit+50)}>Pokaż więcej ofert ({limit} z {filtered.length})</Button>}
           {filtered.length === 0 && !loading && (
             <div className="py-16 text-center space-y-3">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-muted text-muted-foreground">

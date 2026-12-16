@@ -37,6 +37,7 @@ export type Tip = {
   action: string;
   party?: string;
   signal?: "rising" | "duplicate" | "account";
+  sourceId?: string;
   reminderId?: string;
   amount?: number;
   currency?: string;
@@ -214,7 +215,7 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
     if (monthly && age(today, last.date) > 38 && age(today, last.date) < 75)
       tips.push({
         kind: "Brak dokumentu",
-        title: last.party + " · przerwa w zakupach",
+        sourceId:last.id, title: last.party + " · przerwa w zakupach",
         reason: "Brakuje kolejnego dokumentu w miesięcznym cyklu. Sprawdź, czy umowa nadal trwa.",
         href: "/documents",
         action: "Dodaj dokument",
@@ -247,7 +248,7 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
     const possible = amounts.get(t.currency + cents(-t.amount))?.some((b) => Math.abs(age(b.date, t.date)) <= 45);
     tips.push({
       kind: possible ? "Kontrola" : "Brak dokumentu",
-      title: t.party || "Wydatek z " + t.date,
+      sourceId:t.id, title: t.party || "Wydatek z " + t.date,
       reason:
         t.date +
         (possible

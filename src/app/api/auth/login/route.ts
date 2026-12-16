@@ -1,3 +1,4 @@
+import {accessEvent} from "@/lib/access-events";
 import { consumeMfaCode } from "@/lib/mfa";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
@@ -67,6 +68,7 @@ export async function POST(req: Request) {
 
     const isValid = user ? await bcrypt.compare(password, user.password) : false;
     if (!user || !isValid) {
+      if(user) await accessEvent(req,user.id,false);
       return json(
         { error: "Nieprawidłowy e-mail lub hasło.", code: "INVALID_CREDENTIALS" },
         { status: 401 }
@@ -79,6 +81,7 @@ export async function POST(req: Request) {
       const code = str(body.code).trim();
       if (!code) return json({ success: false, error: "Podaj kod z aplikacji uwierzytelniającej lub kod odzyskiwania.", code: "MFA_REQUIRED" }, { status: 200, headers: { "Cache-Control": "no-store" } });
       const proof = code.length <= 128 ? await consumeMfaCode(user.id, code) : null;
+      if (!proof) await accessEvent(req,user.id,false);
       if (!proof) return json({ error: "Nieprawidłowy lub już użyty kod 2FA.", code: "MFA_INVALID" }, { status: 401 });
       mfaVerifiedAt = proof.record.enabledAt!;
     }
@@ -108,6 +111,8 @@ export async function POST(req: Request) {
     res.cookies.set("auth_session", token, cookieOpts);
     res.cookies.set("fakturo_session", token, cookieOpts);
     res.cookies.set("next-auth.session-token", token, cookieOpts);
+    const marker=await accessEvent(req,user.id,true);
+    if(marker)res.cookies.set("fp_device",marker,{...cookieOpts,maxAge:90*86400});
     return res;
   } catch (error: unknown) {
     if (!(error instanceof ApiError)) reportUnexpectedError(error);

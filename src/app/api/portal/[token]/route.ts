@@ -79,10 +79,15 @@ export async function GET(_req: Request, context: RouteContext) {
       });
 
       const profile = offer.companyId ? await prisma.companyProfile.findUnique({ where: { id: offer.companyId } }) : null;
+      const setting=profile?await prisma.pdfTemplateSetting.findUnique({where:{id:profile.id},select:{templateId:true}}):null
+      const version=profile&&setting?.templateId?await prisma.pdfTemplateVersion.findFirst({where:{companyId:profile.id,id:setting.templateId},select:{config:true}}):null
+      const brand=version?.config as {accentColor?:string;footerText?:string;signature?:string}|null
       return json({
         type: "offer",
         document: portalDocument({ ...offerToDto(offer) }),
         seller: {
+          accent:brand?.accentColor,footer:brand?.footerText,signature:brand?.signature,
+          logo:/^data:image\/(png|jpeg);base64,/i.test(profile?.logoUrl||"")?profile?.logoUrl:undefined,
           name: profile?.companyName || companySettings?.name || "Wystawca",
           nip: profile?.nip || companySettings?.nip || "",
           street: profile?.street || companySettings?.street || "",
