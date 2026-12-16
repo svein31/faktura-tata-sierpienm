@@ -23,3 +23,4 @@ insert(
   '<uses-permission android:name="android.permission.CAMERA" />\n<uses-feature android:name="android.hardware.camera" android:required="false" />',
 );
 cap("sync");
+await import("./icons.mjs");
