@@ -1,5 +1,6 @@
 "use client";
 
+import {CategoryHint} from "@/components/assistant/category"
 import { useAppStore } from "@/lib/store";
 import { csvCell } from "@/lib/accountant-summary";
 import { SummaryCurrency } from "@/components/summary-currency";
@@ -53,6 +54,7 @@ const CATEGORIES: { id: ExpenseCategory; label: string }[] = [
 
 export default function ExpensesPage() {
   const toast = useToast();
+  const canSuggest=useAppStore(s=>s.company?.currentUserRole==="owner"||!!s.company?.currentUserPermissions?.canExport)
   const selectedCompanyId = useAppStore(s => s.selectedCompanyId);
   const [summaryCurrency, setSummaryCurrency] = React.useState("PLN");
   const [legacy, setLegacy] = React.useState(false);
@@ -698,6 +700,7 @@ export default function ExpensesPage() {
             </div>
           </div>
 
+          {scope!=="legacy"&&canSuggest&&<CategoryHint key={JSON.stringify([scope,formContractor,formNip,formTotalGross,formCurrency,formCategory])} companyId={scope} fields={{contractorName:formContractor,nip:formNip,currency:formCurrency,totalGross:formTotalGross,category:formCategory}} accept={setFormCategory}/>}
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <div>
               <Label>Data wystawienia *</Label>

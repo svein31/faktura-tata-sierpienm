@@ -1,3 +1,5 @@
+import { safeguards, outlook } from "./outlook";
+import { comparison } from "./advice";
 import { addCalendarDays } from "../scheduling";
 import { isIsoCalendarDate } from "../nbp";
 
@@ -5,6 +7,8 @@ export type Bill = {
   id: string;
   number: string;
   kind: "sale" | "purchase" | "expense";
+  settledAt?: string;
+  clientId?: string;
   party: string;
   date: string;
   due?: string | null;
@@ -22,6 +26,7 @@ export type Movement = {
   currency: string;
   date: string;
   party: string;
+  iban?: string | null;
   pending: boolean;
 };
 export type Tip = {
@@ -31,7 +36,7 @@ export type Tip = {
   href: string;
   action: string;
   party?: string;
-  signal?: "rising" | "duplicate";
+  signal?: "rising" | "duplicate" | "account";
   reminderId?: string;
   amount?: number;
   currency?: string;
@@ -51,7 +56,7 @@ function group<T>(rows: T[], identify: (r: T) => string) {
 }
 const age = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000);
 export function inspect(bills: Bill[], bank: Movement[], today: string) {
-  const tips: Tip[] = [];
+  const tips: Tip[] = safeguards(bills, bank);
   const documents: Bill[] = [];
   const known = new Map<string, Bill>();
   const signature = new Map<string, Bill>();
@@ -332,6 +337,8 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
     return { month, rows: [...totals.values()] };
   });
   return {
+    outlook: outlook(documents, today),
+    comparison: comparison(documents, today),
     months,
     subscriptions: subscriptions.slice(0, 100),
     calendar,

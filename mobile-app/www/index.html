@@ -1,20 +1,69 @@
 <!doctype html>
 <html lang="pl">
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'">
-<title>FakturaProsto</title>
-<link rel="stylesheet" href="style.css">
-<main>
-<header><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="white" stroke-width="1.7"><rect fill="#5044d4" stroke="none" width="32" height="32" rx="8"/><path d="M10 24V8h8l5 5v11z M17 8v6h6 M13 17h7 M13 20h5"/></svg> FakturaProsto</header>
-<h1>Moja firma</h1>
-<button id="scan"><strong>Skanuj kod ze skrzynki</strong><small>Prześlij zdjęcie faktury kosztowej</small></button>
-<p id="message" role="status"></p>
-<section><h2>Szybki dostęp</h2>
-<button data-path="/dashboard">Pulpit <span>↗</span></button>
-<button data-path="/invoices/new">Wystaw fakturę <span>↗</span></button>
-<button data-path="/documents">Skrzynka kosztów <span>↗</span></button>
-<button data-path="/dashboard/assistant">Asystent firmy <span>↗</span></button>
-</section>
-<p>Dokumenty otwierają się w bezpiecznej karcie przeglądarki. Połączenie z internetem jest wymagane.</p>
-</main><script type="module" src="app.js"></script>
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+  />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'"
+  />
+  <title>FakturaProsto</title>
+  <link rel="stylesheet" href="style.css" />
+  <main>
+    <header>
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="white" stroke-width="1.7">
+        <rect fill="#5044d4" stroke="none" width="32" height="32" rx="8" />
+        <path d="M10 24V8h8l5 5v11z M17 8v6h6 M13 17h7 M13 20h5" />
+      </svg>
+      FakturaProsto <span id="network" role="status"></span>
+    </header>
+    <h1>Moja firma</h1>
+    <button id="scan">
+      <strong>Skanuj kod ze skrzynki</strong><small>Prześlij zdjęcie faktury kosztowej</small>
+    </button>
+    <p id="message" role="status"></p>
+    <details>
+      <summary>Wycena offline <span aria-hidden="true"></span></summary>
+      <p>Kwoty w PLN. Pozycje są dostępne do zamknięcia widoku. Każdą możesz skopiować do formularza faktury.</p>
+      <form id="estimate">
+        <label class="full"
+          >Nazwa pozycji<input name="name" maxlength="140" required placeholder="Projekt logo"
+        /></label>
+        <label>Ilość<input name="qty" value="1" inputmode="decimal" required /></label>
+        <label
+          >Jednostka<select name="unit">
+            <option>szt.</option>
+            <option>h</option>
+          </select></label
+        >
+        <label>Cena netto<input name="price" inputmode="decimal" placeholder="0,00" required /></label>
+        <label
+          >VAT<select name="vat">
+            <option value="23">23%</option>
+            <option value="8">8%</option>
+            <option value="5">5%</option>
+            <option value="0">0%</option>
+          </select></label
+        >
+        <button class="full">Dodaj do wyceny</button>
+      </form>
+      <p id="note" role="status"></p>
+      <div id="list"></div>
+      <output id="summary"></output>
+      <p>
+        To orientacyjna wycena z zaokrągleniem VAT dla każdej pozycji. Sprawdź stawkę i kwoty przed wystawieniem
+        faktury.
+      </p>
+    </details>
+    <section>
+      <h2>Szybki dostęp</h2>
+      <button data-path="/dashboard">Pulpit <span>↗</span></button>
+      <button data-path="/invoices/new">Wystaw fakturę <span>↗</span></button>
+      <button data-path="/documents">Skrzynka kosztów <span>↗</span></button>
+      <button data-path="/dashboard/assistant">Asystent firmy <span>↗</span></button>
+    </section>
+    <p>Dokumenty otwierają się w bezpiecznej karcie przeglądarki. Połączenie z internetem jest wymagane.</p>
+  </main>
+  <script type="module" src="app.js"></script>
 </html>

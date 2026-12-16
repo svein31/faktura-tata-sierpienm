@@ -37,7 +37,10 @@ export function trial(text: string, today: string, defaultKind: "sale" | "expens
   if ([number, gross, date, currency].includes(-1))
     throw new Error("Potrzebne kolumny to Numer, Data wystawienia, Brutto i Waluta.");
   const parseDate = (s: string) => s.replace(/^(\d\d)[.\/-](\d\d)[.\/-](\d{4})$/, "$3-$2-$1");
-  const amount = (s: string) => parseBankAmount(s.replace(/[ \u00a0]/g, ""));
+  const amount = (s: string) => {
+    if (!/^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[,.]\d{1,2})?$/.test(s)) return null;
+    return parseBankAmount(s.replace(/\s/g, ""));
+  };
   const valid: Bill[] = [],
     issues: string[] = [];
   rows.forEach((r, i) => {
@@ -47,11 +50,13 @@ export function trial(text: string, today: string, defaultKind: "sale" | "expens
       ccy = r[currency].toUpperCase();
     const state = clean(r[status] || "");
     const settled = ["opłacona", "zapłacona", "paid", "opłacono"].includes(state);
+    const unpaid = ["nieopłacona", "niezapłacona", "unpaid"].includes(state);
+    const partial = ["częściowo opłacona", "częściowo zapłacona", "partial", "partially paid"].includes(state);
     const value = r[paid]
       ? amount(r[paid])
       : settled
         ? total
-        : ["wystawiona", "issued", "nieopłacona", "niezapłacona", "unpaid", "sent", "wysłana"].includes(state)
+        : unpaid || ["wystawiona", "issued", "sent", "wysłana"].includes(state)
           ? 0
           : null;
     if (
@@ -63,7 +68,9 @@ export function trial(text: string, today: string, defaultKind: "sale" | "expens
       value == null ||
       value > total ||
       (settled && value !== total) ||
-      /anul|korekt|szkic|proforma|cancel|draft/.test(state)
+      (unpaid && value !== 0) ||
+      (partial && (value === 0 || value === total)) ||
+      /anul|korekt|szkic|pro[ -]?forma|cancel|draft|correction|credit[ _-]?note|void/.test(state)
     ) {
       issues.push("Wiersz " + (i + 2) + " · sprawdź numer, daty, walutę, kwoty i status płatności.");
       return;

@@ -1,4 +1,6 @@
 "use client";
+import { Answer, Explain } from "./answers";
+import { requestTopic } from "@/lib/assistant/advice";
 import { useState } from "react";
 import Link from "next/link";
 import { Sparkles } from "lucide-react";
@@ -6,7 +8,14 @@ import { Button } from "@/components/ui/button";
 import type { Analysis } from "@/lib/assistant/analysis";
 import { classify, risk, matchingTips } from "@/lib/assistant/adviser";
 import { useLayoutPrefs } from "./layout";
-export function Adviser({ data }: { data: Analysis & { total: number; limited: boolean } }) {
+export function Adviser({
+  data,
+  id,
+}: {
+  id: string;
+  data: Analysis & { aiEnabled?: boolean; total: number; limited: boolean };
+}) {
+  const [more, expand] = useState(false);
   const [query, edit] = useState(""),
     [question, ask] = useState("");
   const { masked } = useLayoutPrefs();
@@ -40,25 +49,46 @@ export function Adviser({ data }: { data: Analysis & { total: number; limited: b
         </Button>
       </form>
       <div className="flex flex-wrap gap-2">
-        {["Kto nie zapłacił?", "Jakich dokumentów brakuje?", "Co podrożało?", "Możliwe duplikaty"].map((q) => (
-          <button
-            key={q}
-            className="rounded-full border px-3 py-2 text-xs hover:bg-muted"
-            onClick={() => {
-              edit(q);
-              ask(q);
-            }}
-          >
-            {q}
-          </button>
-        ))}
+        {[
+          "Kto nie zapłacił?",
+          "Jakich dokumentów brakuje?",
+          "Co podrożało?",
+          "Możliwe duplikaty",
+          "Porównaj miesiące",
+          "Najwięksi klienci",
+          "Przygotuj fakturę",
+          "Co jeśli wydam 500 zł?",
+        ]
+          .slice(0, more ? 8 : 3)
+          .map((q) => (
+            <button
+              key={q}
+              className="rounded-full border px-3 py-2 text-xs hover:bg-muted"
+              onClick={() => {
+                edit(q);
+                ask(q);
+              }}
+            >
+              {q}
+            </button>
+          ))}
+        <button
+          className="px-2 py-2 text-xs font-medium text-primary"
+          aria-expanded={more}
+          onClick={() => expand(!more)}
+        >
+          {more ? "Mniej pytań" : "Więcej pytań"}
+        </button>
       </div>
       <p className="text-xs text-muted-foreground">
-        Lokalne rozpoznawanie tematu. Pokazuję pasujące sprawy z analizy firmy. Pytanie zostaje w przeglądarce.
+        Lokalne rozpoznawanie tematu. Pokazuję pasujące sprawy z analizy firmy. Przycisk „Zapytaj” analizuje
+        pytanie lokalnie.
       </p>
       {question && (
         <div className="space-y-3 border-t pt-3" role="status">
-          {!intent ? (
+          {requestTopic(question) ? (
+            <Answer key={question} data={data} question={question} />
+          ) : !intent ? (
             "Nie rozpoznaję tematu. Wybierz przykład powyżej."
           ) : intent === "prognoza" ? (
             <a className="text-primary underline" href="#srodki">
@@ -92,12 +122,14 @@ export function Adviser({ data }: { data: Analysis & { total: number; limited: b
           )}
         </div>
       )}
+      {data.aiEnabled && <Explain id={id} query={query} />}
     </section>
   );
 }
 export function Stress({ data, starting }: { data: Analysis & { today: string }; starting: number }) {
   const [delay, set] = useState(0);
-  const r = risk(data, starting, delay);
+  const history = delay === -1;
+  const r = risk(history ? { ...data, calendar: data.outlook.calendar } : data, starting, history ? 0 : delay);
   return (
     <div className="space-y-3 border-t pt-4">
       <label className="flex flex-wrap items-center justify-between gap-2 font-medium">
@@ -107,6 +139,9 @@ export function Stress({ data, starting }: { data: Analysis & { today: string };
           value={delay}
           onChange={(e) => set(Number(e.target.value))}
         >
+          <option value="-1" disabled={!data.outlook.covered}>
+            Według historii klientów
+          </option>
           {[0, 7, 14, 30].map((n) => (
             <option key={n} value={n}>
               {n ? n + " dni" : "Terminowo"}
@@ -114,6 +149,32 @@ export function Stress({ data, starting }: { data: Analysis & { today: string };
           ))}
         </select>
       </label>
+      {history ? (
+        <div className="space-y-2 rounded-lg border p-3 text-xs">
+          <p>
+            Historia płatności dla {data.outlook.covered} z {data.outlook.total} przyszłych należności w PLN.
+            Stosujemy medianę opóźnień z 3–12 pełnych rozliczeń klienta z ostatniego roku. Przy braku danych
+            zostaje termin faktury. Wydatki bez zmian.
+          </p>
+          {data.outlook.adjustments.map((a) => (
+            <Link className="block border-t pt-2 hover:underline" key={a.id} href={"/invoices/" + a.id}>
+              <b>
+                {a.party} · {a.number}
+              </b>
+              <br />
+              {a.due} → {a.date} · +{a.delay} dni · próba {a.count}
+            </Link>
+          ))}
+          <p>Pokazujemy do 20 przesunięć. Saldo w tym scenariuszu jest niezależne od tabeli terminowej poniżej.</p>
+        </div>
+      ) : data.outlook.covered > 0 ? (
+        <p className="text-xs">Możesz też wybrać prognozę według historii klientów w polu powyżej.</p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Prognoza według historii wymaga dostępu do płatności i co najmniej trzech rozliczeń klienta z przyszłą
+          należnością.
+        </p>
+      )}
       <div
         role="status"
         className={"rounded-xl p-3 " + (r.first ? "border border-amber-500/60 bg-amber-500/5" : "bg-muted")}
