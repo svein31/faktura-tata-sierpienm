@@ -39,6 +39,7 @@ export function invoiceSpeech(text: string) {
   const days = term ? Number(term[1]) : null;
   const lines = description.split(/\s*(?:;|,? (?:następna|kolejna) pozycja )\s*/iu).map((part) => {
     const normalized = part.trim().replace(/(\d)[ \u00a0](\d{3}(?:[.,]\d{1,2})?\s*(?:zł|netto))/iu, "$1$2");
+    if (/(?:^|\s)(?:minus|ujemn[aey]|[-−])\s*\d/iu.test(normalized)) return null;
     const explicit = parseDictation(normalized);
     if (explicit) return explicit;
     const single = normalized.match(

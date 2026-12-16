@@ -54,7 +54,7 @@ export function AccessEvents({ banner = false }: { banner?: boolean }) {
     };
     fail(false);
     show([]);
-    read("/api/user/activity")
+    read(banner ? "/api/user/activity?banner=1" : "/api/user/activity")
       .then((d) => {
         if (c.signal.aborted) return;
         set(d);
@@ -74,7 +74,7 @@ export function AccessEvents({ banner = false }: { banner?: boolean }) {
           if (!c.signal.aborted) fail(true);
         });
     return () => c.abort();
-  }, [team, reload]);
+  }, [team, reload, banner]);
   const msg =
     data && data.failures >= 3
       ? "Kilka nieudanych prób logowania w ciągu ostatniej doby."

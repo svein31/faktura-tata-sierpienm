@@ -63,6 +63,25 @@ export async function GET(req: Request) {
         })),
       });
     }
+    const banner = new URL(req.url).searchParams.get("banner") === "1";
+    if (banner) {
+      const recent = await prisma.auditLog.findMany({
+        where: {
+          userId,
+          entityType: "access",
+          action: { in: ["access.failed", "access.new"] },
+          createdAt: { gt: new Date(Date.now() - 86400000) },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        select: { id: true, action: true },
+      });
+      const failed = recent.filter((e) => e.action === "access.failed");
+      return json({
+        failures: failed.length,
+        alert: failed.length >= 3 ? failed[0].id : recent.find((e) => e.action === "access.new")?.id,
+      });
+    }
     const [log, mfa, count] = await Promise.all([
       prisma.auditLog.findMany({
         where: { userId, entityType: "access" },

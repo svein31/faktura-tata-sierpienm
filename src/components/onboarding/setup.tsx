@@ -152,7 +152,8 @@ export function QuickSetup() {
                 </Select>
               </label>
               <p>
-                Wybór jest notatką w kreatorze. Stawkę każdej pozycji potwierdź na fakturze.
+                Wybrany status pojawi się jako przypomnienie na nowej fakturze. Stawkę każdej pozycji potwierdź na
+                fakturze.
                 {vat === "zwolniony" && " Sprawdź również podstawę zwolnienia."}
               </p>
               <Link href="/settings/account" className={link}>

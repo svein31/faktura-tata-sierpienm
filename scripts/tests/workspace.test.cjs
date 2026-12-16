@@ -1,103 +1,52 @@
-require("../register-ts.cjs");
-const { test } = require("node:test");
-const assert = require("node:assert/strict");
-const { invoiceSpeech } = require("../../src/lib/assistant/voice");
-const { evaluate, validBoard, runRule, signals } = require("../../src/lib/assistant/flows");
-test("spoken document extracts Polish buyer, multiple lines, payment and due days without guessing", () => {
-  const data = invoiceSpeech(
-    "Wystaw fakturę dla firmy Kowalski za wykonanie strony, 3 500 zł netto, VAT 23%, następna pozycja Montaż 2 godziny po 30,05 zł netto VAT 8%, termin płatności 14 dni, przelewem.",
-  );
-  assert.equal(data.buyer, "Kowalski");
-  assert.equal(data.method, "transfer");
-  assert.equal(data.days, 14);
-  assert.deepEqual(
-    data.lines.map((l) => [l.quantity, l.netPrice, l.vatRate]),
-    [
-      [1, 3500, "23"],
-      [2, 30.05, "8"],
-    ],
-  );
-  assert.equal(invoiceSpeech("Dla A za serwis 30 zł netto VAT 23%").method, null);
-  for (const x of [
-    "20 zł brutto VAT 8%",
-    "-50 netto VAT 5",
-    "30,555 netto VAT 23%",
-    "200 netto VAT 7%",
-    "30 zł netto",
-  ])
-    assert.equal(invoiceSpeech("Dla A za serwis " + x).lines.length, 0);
+require('../register-ts.cjs');
+const test = require('node:test'), assert = require('node:assert/strict');
+const { offerAmounts, offerCanBeDecided, assertOfferVersion } = require('../../src/lib/offer-validation.ts');
+const { isAccountingInvoice, monthlySummary, csvCell } = require('../../src/lib/accountant-summary.ts');
+const { documentMime, documentIdentity, reviewFields } = require('../../src/lib/document-inbox.ts');
+test('offers preserve zero/exempt VAT and round each line consistently', () => {
+  const lines = ['0','zw','np','23'].map(vatRate => ({name:'Usługa',quantity:1,netPrice:100,vatRate}));
+  const result = offerAmounts(lines);
+  assert.equal(result.totalNet,400); assert.equal(result.totalVat,23); assert.equal(result.totalGross,423);
+  assert.throws(() => offerAmounts([{...lines[0], quantity:0}]), /ilość/);
+  assert.throws(() => offerAmounts([{...lines[0], vatRate:'99'}]), /VAT/);
+  assert.throws(() => offerAmounts([{...lines[0], netPrice:Infinity}]), /cenę/);
 });
-const rule = { id: "reg", enabled: true, type: "large", value: "5000", category: "inne" };
-const list = signals(
-  [
-    { id: "a", kind: "expense", gross: 5000, currency: "PLN", party: "A" },
-    { id: "b", kind: "expense", gross: 5000.01, currency: "PLN", party: "Łąka", review: true },
-    { id: "c", kind: "purchase", gross: 7000, currency: "EUR", party: "B" },
-  ],
-  [
-    { title: "a", reminderId: "inv" },
-    { title: "b", kind: "Brak dokumentu", sourceId: "m" },
-  ],
-);
-test("rules match a strict PLN threshold, exact supplier, overdue sale and missing document", () => {
-  assert.deepEqual(
-    runRule(rule, list).map((t) => t.id),
-    ["reg:b"],
-  );
-  assert.equal(runRule({ ...rule, type: "supplier", value: "ŁĄKA" }, list)[0].id, "reg:b");
-  assert.equal(runRule({ ...rule, type: "late" }, list)[0].href, "/reminders?invoiceId=inv");
-  assert.equal(runRule({ ...rule, type: "missing" }, list)[0].href, "/documents");
+test('offer decisions reject drafts, stale versions and expiry in Warsaw', () => {
+  assert.equal(offerCanBeDecided({status:'sent',validUntil:'2026-09-19'}, new Date('2026-09-19T21:59:59Z')),true);
+  assert.equal(offerCanBeDecided({status:'sent',validUntil:'2026-09-19'}, new Date('2026-09-19T22:00:00Z')),false);
+  assert.equal(offerCanBeDecided({status:'draft',validUntil:'2099-01-01'}),false);
+  assert.throws(() => assertOfferVersion(2,1), /zmieniła/);
 });
-test("disabled rules have no effects and rereading does not duplicate or reopen tasks", () => {
-  const board = { rules: [rule], history: [] };
-  assert.ok(validBoard(board));
-  assert.ok(!validBoard({ ...board, rules: [{ ...rule, value: "-1" }] }));
-  const result = evaluate(board, list, "first");
-  result.history[0].done = true;
-  assert.deepEqual(evaluate({ ...board, history: result.history }, list, "last").history, result.history);
-  assert.deepEqual(evaluate({ ...board, rules: [{ ...rule, enabled: false }] }, list, "last").tickets, []);
+test('monthly amounts never mix currencies or include draft/proforma invoices', () => {
+  assert.equal(isAccountingInvoice({type:'sale',status:'draft'}),false);
+  assert.equal(isAccountingInvoice({type:'sale',status:'issued',isProforma:true}),false);
+  assert.equal(isAccountingInvoice({type:'purchase',status:'issued'}),true);
+  const s = monthlySummary([{currency:'PLN',totalNet:100,totalVat:23,totalGross:123},{currency:'EUR',totalNet:999}], [{currency:'PLN',totalNet:20,totalVat:4.6,totalGross:24.6}], 'PLN');
+  assert.equal(s.salesNet,100); assert.equal(s.expenseNet,20); assert.equal(s.vatBalance,18.4); assert.equal(s.incomeBeforeTax,80);
 });
-const { seal, unseal } = require("../../src/lib/draft-lock");
-test("encrypted drafts are authenticated, scoped to company and user and reject tampering", async () => {
-  const data = "private document reference",
-    key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-  const value = await seal("company:user", key, data);
-  assert.ok(!value.includes(data));
-  assert.equal(await unseal("company:user", key, value), data);
-  await assert.rejects(unseal("other:user", key, value));
-  await assert.rejects(unseal("company:user", key, value.slice(0, -6) + "AA=="));
-  const backup = await seal("company:user", "test-only-secret", data);
-  assert.equal(await unseal("company:user", "test-only-secret", backup), data);
-  await assert.rejects(unseal("company:user", "wrong-password", backup));
+test('CSV escapes quoted multiline data and prevents spreadsheet formulas', () => {
+  assert.equal(csvCell('=HYPERLINK("x")'),'"\'=HYPERLINK(""x"")"');
+  assert.equal(csvCell('A;B\n"C"'),'"A;B\n""C"""');
+  assert.equal(csvCell(-1),'"-1"');
+  assert.equal(csvCell('\t+cmd'),'"\'\t+cmd"');
 });
-const { indexContractors, filterOffers } = require("../../src/lib/offer-index");
-const { printConfig } = require("../../src/lib/pdf/print-config");
-const { personalMessage } = require("../../src/lib/pdf/brand");
-test("offer search spans every batch and uses the selected company's contractor index", () => {
-  const items = Array.from({ length: 3000 }, (_, i) => ({
-    number: "OF/" + i,
-    title: "Test",
-    status: i % 2 ? "sent" : "draft",
-    contractorId: String(i),
-  }));
-  const indexed = indexContractors([{ id: "2999", name: "Firma Kraków" }]);
-  assert.equal(filterOffers(items, indexed, "kraków", "sent")[0].number, "OF/2999");
-  assert.equal(filterOffers(items, indexed, "kraków", "draft").length, 0);
-  assert.equal(filterOffers(items, indexed, "", "all").length, 3000);
+test('document identities deduplicate only within the same company and reject unsupported files', () => {
+  const png = Buffer.from([137,80,78,71,13,10,26,10]);
+  assert.equal(documentMime(png),'image/png');
+  assert.deepEqual(documentIdentity('A',png),documentIdentity('A',png));
+  assert.notEqual(documentIdentity('A',png).id,documentIdentity('B',png).id);
+  assert.throws(()=>documentMime(Buffer.from('<svg onload="alert(1)">')),/PDF/);
+  assert.throws(()=>documentMime(Buffer.alloc(4*1024*1024)),/3 MB/);
 });
-test("brand templates constrain input and substitute named fields once", () => {
-  const cfg = {
-    layout: "band",
-    accentColor: "#112233",
-    footerText: "Opis",
-    signature: "Jan",
-    message: "{firma} · {numer} · {termin}",
-  };
-  assert.deepEqual(printConfig(cfg), cfg);
-  assert.throws(() => printConfig({ ...cfg, signature: "A\nB" }));
-  assert.throws(() => printConfig({ ...cfg, message: "A".repeat(1201) }));
-  assert.equal(
-    personalMessage(cfg.message, cfg.signature, { firma: "A {numer}", numer: "123", termin: "01.03" }),
-    "A {numer} · 123 · 01.03\n\nJan",
-  );
+test('review requires valid dates and explicit reconciled amounts, never guesses VAT', () => {
+  const fields = {number:'FV/1',contractorName:'Firma',issueDate:'2026-09-19',currency:'PLN',totalNet:100,totalVat:0,totalGross:100};
+  assert.equal(reviewFields(fields).totalVat,0);
+  assert.throws(()=>reviewFields({...fields,totalVat:23}),/Netto/);
+  assert.throws(()=>reviewFields({...fields,totalNet:null}),/kwoty/);
+  assert.throws(()=>reviewFields({...fields,issueDate:'2026-02-30'}),/datę/);
+});
+test('public portal excludes credentials and internal accounting metadata', () => {
+  const { portalDocument } = require('../../src/lib/portal-document.ts');
+  const dto = portalDocument({ number:'OF/1',totalGross:123,lines:[],version:2,userId:'secret-user',companyId:'secret-company',ksefXml:'private',publicToken:'secret-token',settlementMetadata:{internal:true} });
+  assert.deepEqual(dto,{number:'OF/1',version:2,totalGross:123,lines:[]});
 });

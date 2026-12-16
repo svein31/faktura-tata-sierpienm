@@ -1,4 +1,4 @@
-import {requireRecentAuth} from "@/lib/security-policy";
+import { requireRecentAuth } from "@/lib/security-policy";
 import { prisma } from "@/lib/db";
 import { companyAccess, companyWriteAccess } from "@/lib/company-write";
 import { getSessionUser } from "@/lib/auth";
@@ -26,7 +26,7 @@ async function handle(req: Request, write: boolean) {
       return json({ version: record?.id ?? null, data: record?.result ?? null });
     }
     const { version, data } = await readJson(req);
-    if(draft && data===null)await requireRecentAuth(u.id);
+    if (draft && data === null) await requireRecentAuth(u.id);
     const value = JSON.stringify(data);
     if (
       !value ||

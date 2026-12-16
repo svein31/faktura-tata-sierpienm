@@ -132,6 +132,7 @@ export function useDraftHistory(id: string, enabled: boolean, current: Snapshot,
     before = useRef(""),
     last = useRef(""),
     device = useRef<CryptoKey | undefined>(undefined);
+  const revision = useRef(0);
   const active = state?.scope === scope && enabled && !closed.current;
   const serialized = JSON.stringify(current);
   const url = "/api/assistant/workspace?slot=draft&companyId=" + id;
@@ -145,6 +146,9 @@ export function useDraftHistory(id: string, enabled: boolean, current: Snapshot,
   }
   useEffect(() => {
     let alive = true;
+    revision.current++;
+    wait(false);
+    mark("idle");
     update(undefined);
     view(undefined);
     secret("");
@@ -189,6 +193,7 @@ export function useDraftHistory(id: string, enabled: boolean, current: Snapshot,
       if (alive) notify("Nie można odczytać historii na tym urządzeniu. Autozapis wstrzymany.");
     });
     return () => {
+      revision.current++;
       alive = false;
     };
   }, [scope, enabled, id, legacy]);
@@ -222,7 +227,7 @@ export function useDraftHistory(id: string, enabled: boolean, current: Snapshot,
     };
   }, [scope, active, serialized, state]);
   function take(s: Snapshot) {
-    if (!active || !state) return;
+    if (!active || !state || s.form.sellerCompanyId !== id) return;
     restore(s);
     view(undefined);
     update({ ...state, prompt: undefined });
@@ -262,6 +267,7 @@ export function useDraftHistory(id: string, enabled: boolean, current: Snapshot,
   }, []);
   async function sync(action: "check" | "save" | "delete") {
     if (!active || busy || !state) return;
+    const start = revision.current;
     queue(false);
     wait(true);
     notify("");
@@ -271,18 +277,20 @@ export function useDraftHistory(id: string, enabled: boolean, current: Snapshot,
         const d = await res.json();
         if (!res.ok) throw Error(d.error);
         const copy = d.data ? validate(JSON.parse(await unseal(scope, password, d.data)), id) : undefined;
+        if (start !== revision.current || closed.current) return;
         record({ version: d.version, copy });
         notify(copy ? "Sprawdź wersję z serwera." : "Brak kopii na serwerze.");
       } else {
         if (!remote) return;
         const data = action === "delete" ? null : await seal(scope, password, serialized);
-        if (closed.current) return;
+        if (closed.current || start !== revision.current) return;
         const r = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ version: remote.version, data }),
         });
         const d = await r.json();
+        if (start !== revision.current || closed.current) return;
         if (!r.ok) {
           if (r.status === 409) record(undefined);
           throw Error(d.error);
@@ -291,13 +299,14 @@ export function useDraftHistory(id: string, enabled: boolean, current: Snapshot,
         notify(data ? "Zsynchronizowano szkic bez wystawiania dokumentu." : "Usunięto kopię z serwera.");
       }
     } catch (e) {
+      if (start !== revision.current) return;
       notify(
         e instanceof Error && e.name === "Error"
           ? e.message
           : "Sprawdź połączenie i hasło do kopii. Nie zmieniono formularza.",
       );
     } finally {
-      wait(false);
+      if (start === revision.current) wait(false);
     }
   }
   useEffect(() => {

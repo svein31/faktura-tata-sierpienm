@@ -1,5 +1,6 @@
 "use client";
 
+import {VatPreference} from "./vat-preference";
 import {useDraftHistory} from "./draft-history";
 import * as React from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -1265,6 +1266,7 @@ export function InvoiceCreator() {
         )}
 
         {historyPanel}
+        {!editing&&!form.isCorrection&&!isPurchase&&<VatPreference key={form.sellerCompanyId} companyId={form.sellerCompanyId}/>}
         {isKsefRegistered && (
           <div className="flex items-start gap-2.5 rounded-xl border border-success/30 bg-success/10 p-3.5 text-[12.5px] text-success dark:text-success">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success dark:text-success" />

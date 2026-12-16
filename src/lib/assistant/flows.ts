@@ -9,7 +9,15 @@ export const events = {
 };
 export type EventName = keyof typeof events;
 export type Rule = { id: string; type: EventName; value: string; enabled: boolean; category: string };
-export type Signal = { type: EventName; id: string; label: string; href: string; amount?: number; party?: string };
+export type Signal = {
+  suggestion?: string;
+  type: EventName;
+  id: string;
+  label: string;
+  href: string;
+  amount?: number;
+  party?: string;
+};
 export type Ticket = { id: string; title: string; date: string; done: boolean };
 export type Board = { rules: Rule[]; history: Ticket[] };
 export function validBoard(b: Board) {
@@ -19,11 +27,13 @@ export function validBoard(b: Board) {
     b.rules.length <= 20 &&
     Array.isArray(b.history) &&
     b.history.length <= 200 &&
+    new Set(b.rules.map((r) => r?.id)).size === b.rules.length &&
     b.rules.every(
       (r) =>
         r &&
         typeof r.id === "string" &&
         /^[a-z0-9-]{1,48}$/i.test(r.id) &&
+        typeof r.type === "string" &&
         Object.hasOwn(events, r.type) &&
         typeof r.enabled === "boolean" &&
         typeof r.value === "string" &&
@@ -48,12 +58,29 @@ export function validBoard(b: Board) {
 }
 export function signals(bills: Bill[], tips: Tip[]) {
   const list: Signal[] = [];
+  const byId = new Map(bills.filter((b) => b.kind === "sale").map((b) => [b.id, b]));
   for (const t of tips) {
     if (t.reminderId)
       list.push({
         type: "late",
         id: t.reminderId,
         label: t.title,
+        suggestion:
+          byId.has(t.reminderId) && t.amount && t.currency
+            ? [
+                "Dzień dobry,",
+                "przypominamy o płatności za fakturę " +
+                  byId.get(t.reminderId)!.number +
+                  " z terminem " +
+                  byId.get(t.reminderId)!.due +
+                  ". Według naszych danych pozostało do zapłaty " +
+                  t.amount.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
+                  " " +
+                  t.currency +
+                  ".",
+                "Jeśli należność została już uregulowana, prosimy o zignorowanie tej wiadomości.",
+              ].join("\n\n")
+            : undefined,
         href: "/reminders?invoiceId=" + encodeURIComponent(t.reminderId),
       });
     if (t.kind === "Brak dokumentu")
@@ -87,6 +114,7 @@ export function runRule(rule: Rule, list: Signal[]) {
     .map((s) => ({
       id: rule.id + ":" + s.id,
       href: s.href,
+      suggestion: s.suggestion,
       title: (
         (s.type === "supplier"
           ? "Propozycja · " + rule.category

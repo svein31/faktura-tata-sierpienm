@@ -187,6 +187,10 @@ try {
 
   const companyId = company.id,
     month = date.slice(0, 7);
+  if(process.argv.includes("--workflows")){
+    const {checkWorkflows}=await import("./workflow-checks.mjs")
+    await checkWorkflows({api,base,context,owner,other,companyId,company,password,page,db,errors})
+  }else{
   const assistant = "/api/assistant?companyId=" + companyId;
   await api(other, assistant, null, 403);
   await api(other, "/api/assistant/archive?companyId=" + companyId, null, 403);
@@ -461,6 +465,7 @@ try {
   console.log("PASS portal history");
   assert.deepEqual(errors, []);
   console.log("PASS company assistant");
+  }
 } catch (err) {
   console.error(logs.slice(-1500));
   throw err;

@@ -93,6 +93,19 @@ export function Flows({ id, list }: { id: string; list: Signal[] }) {
                 >
                   Gotowe
                 </button>
+                {t.suggestion && (
+                  <details className="w-full">
+                    <summary className="cursor-pointer">Treść przypomnienia</summary>
+                    <p className="my-2 text-xs">Sprawdź saldo i termin. Wiadomość nie została wysłana.</p>
+                    <textarea
+                      className="w-full rounded-lg border bg-background p-3"
+                      aria-label="Szkic przypomnienia"
+                      rows={6}
+                      defaultValue={t.suggestion}
+                      key={t.suggestion}
+                    />
+                  </details>
+                )}
               </div>
             ))}
           </div>
