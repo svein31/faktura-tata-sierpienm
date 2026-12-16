@@ -67,6 +67,7 @@ import type {
   RecipientTaxIdType,
 } from "@/lib/types";
 import { InvoicePreview } from "./invoice-preview";
+import {Voice} from "@/components/assistant/voice";
 import { LineItemsEditor, newLine } from "./line-items";
 import { NipLookup } from "./nip-lookup";
 import { ViesLookup } from "./vies-lookup";
@@ -1231,6 +1232,9 @@ export function InvoiceCreator() {
     <div data-invoice-editor className="invoice-editor grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
       {/* ── Formularz ── */}
       <div className="min-w-0 space-y-5">
+        {!editing && !cloneId && !form.isCorrection && !form.isProforma && form.type==="sale" && form.currency==="PLN" && !form.useNewContractor && !form.contractorId && form.lines.length===1 && !form.lines[0].name && !form.lines[0].netPrice && <Voice key={form.sellerCompanyId} disabled={!!saving} document={{buyers:contractors,apply:(contractorId,days,method,lines)=>{
+          set({ contractorId, useNewContractor:false, paymentMethod:method, paymentTermDays:days, dueTouched:true, dueDate:addDaysISO(form.issueDate,days), lines:lines.map(line=>({...newLine(),...line})) })
+        }}}/>}
         {cloneLoading && <p className="rounded-xl border border-border bg-muted/30 p-3 text-sm" role="status">Wczytywanie faktury do sklonowania…</p>}
         {cloneError && <div className="rounded-xl border border-destructive/30 p-3 text-sm space-y-2" role="alert">
           <p>{cloneError}</p>

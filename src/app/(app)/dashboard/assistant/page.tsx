@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useAppStore } from "@/lib/store";
 import { Report } from "@/components/assistant/report";
 import { Monthly } from "@/components/assistant/monthly";
+import {Flows} from "@/components/assistant/flows";
+import type {Signal} from "@/lib/assistant/flows";
 import { Adviser } from "@/components/assistant/adviser";
 import { Planning, MonthCheck } from "@/components/assistant/planning";
 import { Trial } from "@/components/assistant/trial";
@@ -11,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { RefreshCw, Sparkles, ListChecks, Wallet, ClipboardCheck, MessageCircle } from "lucide-react";
 import type { Analysis } from "@/lib/assistant/analysis";
 import { formatDate } from "@/lib/format";
-type Result = Analysis & { since: string; today: string; banking: boolean; limited: boolean; total: number };
+type Result = Analysis & { signals?:Signal[]; since: string; today: string; banking: boolean; limited: boolean; total: number };
 export default function Assistant() {
   const id = useAppStore((s) => s.selectedCompanyId);
   return id ? <Workspace key={id} id={id} /> : <p>Wybierz firmę.</p>;
@@ -146,6 +148,7 @@ function Workspace({ id }: { id: string }) {
                   <Adviser data={data} id={id} />
                 </div>
               )}
+              {!masked && data.signals && <Flows id={id} list={data.signals}/>}
               <Planning data={data} />
               <div id="zamkniecie" className="scroll-mt-24">
                 <MonthCheck id={id} today={data.today} />

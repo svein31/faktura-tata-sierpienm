@@ -1,3 +1,4 @@
+import {signals} from "@/lib/assistant/flows";
 import { aiSettings, aiContext, explain } from "@/lib/assistant/explain";
 import { rateLimitSubject } from "@/lib/rate-limit";
 import { readJson } from "@/lib/api";
@@ -217,6 +218,7 @@ async function run(req: Request, ask: boolean) {
     }
     return json({
       aiEnabled: !!model,
+      signals:owner===user.id?signals(bills,report.tips):undefined,
       ...report,
       today,
       since,
