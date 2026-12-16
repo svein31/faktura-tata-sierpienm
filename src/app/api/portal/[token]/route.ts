@@ -1,3 +1,4 @@
+import {offerBlik} from "@/lib/assistant/blik";
 import {checkoutLink} from "@/lib/assistant/checkout"
 import { portalDocument } from "@/lib/portal-document";
 import { prisma } from "@/lib/db";
@@ -48,6 +49,7 @@ export async function GET(_req: Request, context: RouteContext) {
       return json({
         type: "invoice",
         checkout:await checkoutLink(invoice),
+        blik:companyProfile?.userId===invoice.userId?offerBlik(invoice):undefined,
         document: portalDocument({ ...invoiceToDto(invoice) }),
         seller: {
           name: sellerName,

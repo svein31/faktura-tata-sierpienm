@@ -11,9 +11,9 @@ import { recordAuditLog } from "@/lib/audit";
 import { projectSummary, type ProjectAmount } from "@/lib/project-summary";
 
 type Db = Prisma.TransactionClient;
-const invoiceSelect = { id: true, number: true, type: true, status: true, documentStatus: true, isProforma: true, approvalStatus: true, currency: true, totalNet: true, ksefNumber: true } as const;
-const expenseSelect = { id: true, number: true, workflowStatus: true, currency: true, totalNet: true, ksefRefNumber: true } as const;
-const materialSelect = { id: true, number: true, type: true, status: true, totalValueNet: true, warehouse: { select: { currency: true } } } as const;
+export const invoiceSelect = { id: true, number: true, type: true, status: true, documentStatus: true, isProforma: true, approvalStatus: true, currency: true, totalNet: true, ksefNumber: true } as const;
+export const expenseSelect = { id: true, number: true, workflowStatus: true, currency: true, totalNet: true, ksefRefNumber: true } as const;
+export const materialSelect = { id: true, number: true, type: true, status: true, totalValueNet: true, warehouse: { select: { currency: true } } } as const;
 type Sources = {
   invoices: Map<string, Prisma.InvoiceGetPayload<{ select: typeof invoiceSelect }>>;
   expenses: Map<string, Prisma.ExpenseGetPayload<{ select: typeof expenseSelect }>>;

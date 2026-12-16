@@ -1,4 +1,5 @@
 "use client";
+import { Decisions } from "@/components/assistant/decisions";
 import { ViewControls, useLayoutPrefs } from "@/components/assistant/layout";
 import { useEffect, useState } from "react";
 import { useAppStore } from "@/lib/store";
@@ -150,6 +151,7 @@ function Workspace({ id }: { id: string }) {
               )}
               {!masked && data.signals && <Flows id={id} list={data.signals}/>}
               <Planning data={data} />
+              {!masked && <Decisions key={revision} id={id} today={data.today} />}
               <div id="zamkniecie" className="scroll-mt-24">
                 <MonthCheck id={id} today={data.today} />
               </div>

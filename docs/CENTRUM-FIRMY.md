@@ -1,5 +1,6 @@
 # Centrum firmy
 
+Aktualne tryby połączeń, ograniczenia i instrukcje testów opisuje [Integracje i finanse firmy](INTEGRACJE-I-FINANSE.md). Opis poniżej dotyczy także starszych konfiguracji.
 ## Gdzie zacząć
 
 1. Na pulpicie otwórz **Dostosuj widok**. Wybierz profil Prosty, Biznes albo Księgowy. W **Układzie pulpitu** możesz przeciągać karty, przesuwać je strzałkami, zmieniać szerokość i widoczność. Zadania pozostają widoczne. Historia układu obejmuje 10 stanów w tej przeglądarce dla danej osoby i firmy. Ctrl+K umożliwia cofnięcie zmiany widoku, przełączenie profilu i ukrycie kwot pulpitu.

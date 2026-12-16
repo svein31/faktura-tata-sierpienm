@@ -62,7 +62,7 @@ export async function processDueReminders() {
       await prisma.dueReminderDelivery.update({ where: { id: delivery.id }, data: { recipient } });
       attempted = true;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const result = sms?await smsSubmit(config!,phone,invoice.number,invoice.dueDate,delivery.eventKey):await Promise.race([
+      const result = sms?await smsSubmit(config!,phone,invoice.number,invoice.dueDate,delivery.eventKey,delivery.id):await Promise.race([
         sendEmail({ to: recipient!, subject: content.subject, text: content.text, singleAttempt: true, signal: AbortSignal.timeout(15000) }),
         new Promise<never>((_,reject) => { timer = setTimeout(() => reject(new Error("Limit czasu wysyłki — sprawdź status u dostawcy poczty.")),17000); }),
       ]).finally(() => { if (timer) clearTimeout(timer); });

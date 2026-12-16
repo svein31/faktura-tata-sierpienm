@@ -1,4 +1,5 @@
 "use client";
+import {Blik,type BlikOffer} from "@/components/invoice/blik";
 
 import { PortalHistory } from "@/components/portal-history";
 import * as React from "react";
@@ -42,6 +43,7 @@ function PortalContent({token}:{token:string}){
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [docType, setDocType] = React.useState<"invoice" | "offer" | null>(null);
+  const [blik,setBlik]=React.useState<BlikOffer>();
   const [checkout,setCheckout]=React.useState<{url:string;amount:number;test:boolean}>();
   const [invoice, setInvoice] = React.useState<Invoice | null>(null);
   const [offer, setOffer] = React.useState<Offer | null>(null);
@@ -88,7 +90,7 @@ function PortalContent({token}:{token:string}){
         const data = await res.json();
         setDocType(data.type);
         if (data.type === "invoice") {
-          setInvoice(data.document); setCheckout(data.checkout);
+          setInvoice(data.document); setCheckout(data.checkout);setBlik(data.blik);
         } else if (data.type === "offer") {
           setOffer(data.document);
         }
@@ -207,6 +209,7 @@ function PortalContent({token}:{token:string}){
               <Printer size={16} />
               Drukuj / Pobierz PDF
             </Button>
+            {isInvoice&&blik&&!checkout&&paymentStatus!=="paid"&&<Blik offer={blik} token={token}/>}
             {isInvoice&&checkout&&paymentStatus!=="paid"&&<a href={checkout.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">{checkout.test?"Test płatności · bez wpłaty":"Zapłać online"} · {checkout.amount.toFixed(2)} zł</a>}
             {isInvoice && paymentStatus !== "paid" && (
               <Button

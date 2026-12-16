@@ -53,7 +53,7 @@ export async function POST(req: Request) {
     const candidates: ReconciliationCandidate[] = posted.map(i => ({ id: i.id, kind: "invoice", number: i.number, type: i.type === "sale" ? "sale" : "purchase", currency: i.currency, totalGross: i.totalGross || 0, paidAmount: i.paidAmount || 0, documentRevision: String(i.version), contractorName: contactMap.get(i.contractorId)?.name, contractorNip: contactMap.get(i.contractorId)?.nip || undefined }));
     for (const e of costs) if (!e.ksefRefNumber || !refs.has(e.ksefRefNumber)) candidates.push({ id: e.id, kind: "expense", number: e.number, type: "purchase", currency: e.currency, totalGross: e.totalGross, paidAmount: 0, documentRevision: e.updatedAt.toISOString(), contractorName: e.contractorName, contractorNip: e.nip || undefined });
     const matched = reconcile(parsed.transactions, candidates, !sync && (body.reviewMode === true || body.selections !== undefined)), matchedCount = matched.filter(t => t.matchedInvoiceId || t.matchedExpenseId).length;
-    if(sync)body.selections=exactReceipts(matched);
+    if(sync)body.selections=sync.reviewOnly?[]:exactReceipts(matched);
     type Selection = { transactionId: string; documentId: string; documentRevision: string; kind: "invoice" | "expense"; amount: number };
     const selections = body.selections === undefined ? null : new Map<string, Selection>();
     if (selections) {

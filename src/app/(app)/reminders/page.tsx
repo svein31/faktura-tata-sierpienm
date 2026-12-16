@@ -14,6 +14,7 @@ type Data = {
   deliveries: { channel?:string; id: string; status: string; error: string | null; recipient: string | null }[];
 };
 
+const smsStatus: Record<string,string> = {sent:"Przyjęto do wysyłki",sms_delivered:"Dostarczono",sms_failed:"Nie dostarczono",sms_expired:"Wygasł",sms_unknown:"Brak potwierdzenia",pending:"W kolejce",sending:"Wysyłanie",failed:"Błąd wysyłki",verify_needed:"Sprawdź u operatora",cancelled:"Anulowano"};
 export default function RemindersPage() {
   const { selectedCompanyId: companyId, invoices } = useAppStore();
   const [data, setData] = useState<Data | null>(null);
@@ -87,7 +88,7 @@ export default function RemindersPage() {
       {data && !data.deliveries.length && <p className="text-sm text-muted-foreground">Brak wysłanych przypomnień.</p>}
       {data?.deliveries.map(delivery => (
         <Card key={delivery.id} className="space-y-2 break-words p-4">
-          <p className="text-sm">{delivery.recipient || "Brak odbiorcy"} · {delivery.status}</p>
+          <p className="text-sm">{delivery.recipient || "Brak odbiorcy"} · {delivery.channel==="smsapi-v1" ? smsStatus[delivery.status] || delivery.status : delivery.status}</p>
           {delivery.error && <p className="text-sm text-muted-foreground">{delivery.error}</p>}
           {delivery.channel!=="smsapi-v1"&&["failed", "verify_needed"].includes(delivery.status) && <Button variant="outline" disabled={busy} onClick={() => setRetry(delivery.id)}>Ponów po sprawdzeniu</Button>}
         </Card>

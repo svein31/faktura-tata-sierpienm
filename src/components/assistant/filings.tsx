@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
+import { FilingGateway } from "./filing-gateway";
 import Link from "next/link";
 const offices = [
   ["JPK", "/jpk", "Klient JPK WEB", "https://e-mikrofirma.mf.gov.pl/jpk-client/"],
   ["PIT roczny", "/tax-estimate", "Twój e-PIT", "https://www.podatki.gov.pl/twoj-e-pit/"],
   ["ZUS DRA", "/tax-estimate", "eZUS", "https://www.zus.pl/ezus/logowanie?jezyk=pl"],
 ];
-export function Filings({ month }: { month: string }) {
+export function Filings({ month, companyId }: { month: string; companyId: string }) {
   const [note, set] = useState("");
   async function fingerprint(file?: File) {
     if (!file) return;
@@ -30,9 +31,10 @@ export function Filings({ month }: { month: string }) {
       <summary className="cursor-pointer font-semibold">Deklaracje i potwierdzenia</summary>
       <p>
         Okres kontrolny {month}. Zweryfikuj firmę, okres i rodzaj deklaracji w wybranym serwisie. Program
-        przygotowuje XML JPK oraz prognozy PIT i ZUS. Podpis, wysyłka i odbiór potwierdzenia odbywają się w
+        przygotowuje XML JPK oraz prognozy PIT i ZUS. Podpis przygotuj poza aplikacją. JPK i ZUS DRA wyślij w
         serwisach urzędowych.
       </p>
+      <FilingGateway companyId={companyId} />
       {offices.map(([name, href, action, url]) => (
         <div key={name} className="flex flex-wrap justify-between gap-2">
           <Link className="text-primary underline" href={href}>

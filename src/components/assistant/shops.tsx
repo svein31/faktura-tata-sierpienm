@@ -12,7 +12,8 @@ export function ShopOrders({
   pick: (r: Summary) => void;
 }) {
   const [list, set] = useState<string[]>([]),
-    [orders, load] = useState<Summary[]>(),
+    [orders, load] = useState<(Summary & { imported?: boolean; changed?: boolean })[]>(),
+    [next, advance] = useState<{ shop: string; cursor: string }>(),
     [msg, tell] = useState(""),
     [busy, lock] = useState(false);
   const url = "/api/orders/shop?companyId=" + companyId;
@@ -26,15 +27,21 @@ export function ShopOrders({
       .catch(() => {});
     return () => c.abort();
   }, [url]);
-  async function open(shop: string) {
+  async function open(shop: string, cursor = "") {
     lock(true);
     tell("");
-    load(undefined);
+    if (!cursor) {
+      load(undefined);
+      advance(undefined);
+    }
     try {
-      const r = await fetch(url + "&shop=" + encodeURIComponent(shop), { cache: "no-store" }),
+      const r = await fetch(url + "&shop=" + encodeURIComponent(shop) + "&cursor=" + encodeURIComponent(cursor), {
+          cache: "no-store",
+        }),
         d = await r.json();
       if (!r.ok) throw Error(d.error);
-      load(d.orders);
+      load((old) => [...new Map([...(cursor ? old || [] : []), ...d.orders].map((o) => [o.number, o])).values()]);
+      advance(d.next ? { shop, cursor: d.next } : undefined);
     } catch (e) {
       tell(e instanceof Error ? e.message : "Brak połączenia.");
     } finally {
@@ -46,8 +53,8 @@ export function ShopOrders({
     <details className="surface-card space-y-3 p-4 text-sm">
       <summary className="cursor-pointer font-semibold">Zamówienia ze sklepów</summary>
       <p>
-        Pobierz do 30 zamówień w PLN, EUR lub USD. Porównaj kwoty, rabaty i status ze sklepem, a następnie wybierz
-        kontrahenta. Zapis wymaga potwierdzenia.
+        Pobierz kolejne partie zamówień w PLN, EUR lub USD. Porównaj kwoty, rabaty i status ze sklepem, a następnie
+        wybierz kontrahenta. Zapis wymaga potwierdzenia.
       </p>
       <div className="flex flex-wrap gap-2">
         {list.map((s) => (
@@ -65,13 +72,21 @@ export function ShopOrders({
           className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 [overflow-wrap:anywhere]"
         >
           <span>
-            {o.number} · {o.amount.toFixed(2)} {o.currency}
+            {o.number} · {o.amount.toFixed(2)} {o.currency}{" "}
+            {o.changed && (
+              <strong className="text-finance-warning">Kwota lub waluta uległa zmianie. Sprawdź zlecenie.</strong>
+            )}
           </span>
-          <Button variant="outline" disabled={used.includes(o.number)} onClick={() => pick(o)}>
-            {used.includes(o.number) ? "Na liście" : "Przygotuj zlecenie"}
+          <Button variant="outline" disabled={o.imported || used.includes(o.number)} onClick={() => pick(o)}>
+            {o.imported || used.includes(o.number) ? "Na liście" : "Przygotuj zlecenie"}
           </Button>
         </div>
       ))}
+      {next && (
+        <Button variant="outline" disabled={busy} onClick={() => open(next.shop, next.cursor)}>
+          Pobierz kolejną partię
+        </Button>
+      )}
     </details>
   );
 }

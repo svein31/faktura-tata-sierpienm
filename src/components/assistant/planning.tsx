@@ -178,7 +178,7 @@ export function MonthCheck({ id, today }: { id: string; today: string }) {
           <Link className="inline-block font-semibold text-primary" href={"/accountant?month=" + month}>
             Przejdź do rozliczenia →
           </Link>
-          <Filings key={month} month={month} />
+          <Filings companyId={id} key={month} month={month} />
         </>
       ) : (
         <p role="status">{error || (month ? "Sprawdzam okres…" : "Wybierz miesiąc.")}</p>

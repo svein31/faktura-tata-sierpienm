@@ -18,7 +18,7 @@ function number(v: unknown) {
   if (typeof v !== "string" && typeof v !== "number") return null;
   return parseBankAmount(String(v));
 }
-export function ordersFrom(platform: Shop, payload: unknown): Summary[] {
+export function ordersFrom(platform: Shop, payload: unknown, limit = 30): Summary[] {
   const data = row(payload);
   const records =
     platform === "Allegro"
@@ -49,6 +49,11 @@ export function ordersFrom(platform: Shop, payload: unknown): Summary[] {
               ? o.order_id
               : o.number;
       let total = number(platform === "WooCommerce" ? o.total : amount.amount);
+      if (
+        platform === "Shopify" &&
+        (o.test === true || ["REFUNDED", "VOIDED"].includes(String(o.displayFinancialStatus)))
+      )
+        return [];
       if (platform === "BaseLinker" && Array.isArray(o.products) && o.products.length) {
         let cents = 0;
         for (const p of o.products) {
@@ -76,15 +81,28 @@ export function ordersFrom(platform: Shop, payload: unknown): Summary[] {
       seen.add(String(id));
       return [{ number: platform + "/" + String(id), amount: total, currency }];
     })
-    .slice(0, 30);
+    .slice(0, limit);
 }
 export async function collectOrders(platform: Shop, companyId: string) {
+  return (await shopPage(platform, companyId)).orders;
+}
+export async function shopPage(platform: Shop, companyId: string, cursor = "") {
+  if (
+    cursor &&
+    (platform === "Shopify"
+      ? !/^[a-zA-Z0-9+\/_=-]{1,1024}$/.test(cursor)
+      : !/^\d{1,12}$/.test(cursor) || Number(cursor) < 1 || (platform !== "BaseLinker" && Number(cursor) > 1000))
+  )
+    throw new ApiError(400, "Nieprawidłowa strona.");
+  const page = Number(cursor || 1);
   const c = JSON.parse(process.env.FP_SHOPS || "{}")[companyId][platform] as Config;
   const base: RequestInit = { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8500) };
   let url: string;
   switch (platform) {
     case "Allegro":
-      url = "https://api.allegro.pl/order/checkout-forms?limit=30&status=READY_FOR_PROCESSING";
+      url =
+        "https://api.allegro.pl/order/checkout-forms?limit=30&status=READY_FOR_PROCESSING&offset=" +
+        (page - 1) * 30;
       base.headers = { Authorization: "Bearer " + c.token, Accept: "application/vnd.allegro.public.v1+json" };
       break;
     case "WooCommerce": {
@@ -92,7 +110,9 @@ export async function collectOrders(platform: Shop, companyId: string) {
       if (origin.protocol !== "https:" || origin.username || origin.password || !c.key)
         throw new ApiError(503, "Sprawdź konfigurację sklepu.");
       url =
-        origin.origin + "/wp-json/wc/v3/orders?per_page=30&status=processing&_fields=number,status,currency,total";
+        origin.origin +
+        "/wp-json/wc/v3/orders?per_page=30&status=processing&_fields=number,status,currency,total&page=" +
+        page;
       base.headers = { Authorization: "Basic " + Buffer.from(c.key + ":" + c.token).toString("base64") };
       break;
     }
@@ -103,7 +123,8 @@ export async function collectOrders(platform: Shop, companyId: string) {
       base.headers = { "Content-Type": "application/json", "X-Shopify-Access-Token": c.token };
       base.body = JSON.stringify({
         query:
-          '{ orders(first: 30, sortKey: CREATED_AT, reverse: true, query: "status:open") { nodes { name cancelledAt currentTotalPriceSet { shopMoney { amount currencyCode } } } } }',
+          'query Orders($after: String) { orders(first: 30, after: $after, sortKey: CREATED_AT, reverse: true, query: "status:open") { pageInfo { endCursor hasNextPage } nodes { name test displayFinancialStatus cancelledAt currentTotalPriceSet { shopMoney { amount currencyCode } } } } }',
+        variables: { after: cursor || null },
       });
       break;
     case "BaseLinker":
@@ -113,7 +134,7 @@ export async function collectOrders(platform: Shop, companyId: string) {
       base.body = new URLSearchParams({
         method: "getOrders",
         parameters: JSON.stringify({
-          date_confirmed: Math.floor(Date.now() / 1000) - 604800,
+          ...(cursor ? { id_from: page } : { date_confirmed_from: Math.floor(Date.now() / 1000) - 604800 }),
           get_unconfirmed_orders: false,
         }),
       });
@@ -134,5 +155,25 @@ export async function collectOrders(platform: Shop, companyId: string) {
     }
     chunks.push(value);
   }
-  return ordersFrom(platform, JSON.parse(Buffer.concat(chunks).toString()));
+  const payload = JSON.parse(Buffer.concat(chunks).toString());
+  const orders = ordersFrom(platform, payload, platform === "BaseLinker" ? 100 : 30);
+  let next: string | null = null;
+  if (platform === "Shopify") {
+    const info = payload.data.orders.pageInfo;
+    if (info?.hasNextPage && typeof info.endCursor === "string") next = info.endCursor;
+  } else if (platform === "BaseLinker") {
+    if (payload.orders.length === 100) {
+      const last = Number(payload.orders[99].order_id);
+      if (Number.isSafeInteger(last) && last >= page) next = String(last + 1);
+    }
+  } else if (
+    page < 1000 &&
+    (platform === "WooCommerce"
+      ? resp.headers.has("x-wp-totalpages")
+        ? Number(resp.headers.get("x-wp-totalpages")) > page
+        : payload.length === 30
+      : payload.checkoutForms.length === 30 && Number(payload.totalCount ?? Infinity) > page * 30)
+  )
+    next = String(page + 1);
+  return { orders, next: next === cursor ? null : next };
 }
