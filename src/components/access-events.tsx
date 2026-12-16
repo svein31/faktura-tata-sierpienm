@@ -83,7 +83,7 @@ export function AccessEvents({ banner = false }: { banner?: boolean }) {
     return data?.alert && !hidden ? (
       <div role="status" className="flex flex-wrap gap-3 rounded-xl border bg-muted p-3 text-sm">
         {msg}
-        <Link href="/settings/account" className="font-semibold underline">
+        <Link href="/settings/account" prefetch={false} className="font-semibold underline">
           Sprawdź aktywność
         </Link>
         <button
