@@ -1,4 +1,5 @@
 "use client";
+import {QuickSetup} from "@/components/onboarding/setup-lazy";
 import { useEffect, useState, useContext, createContext, type ReactNode } from "react";
 import { SlidersHorizontal, EyeOff, Eye, RotateCcw, Plus } from "lucide-react";
 import Link from "next/link";
@@ -151,6 +152,7 @@ export function ViewControls() {
         description="Zmiany dotyczą menu i skrótów tej firmy w tej przeglądarce. Wyszukiwarka nadal znajduje ukryte strony."
       >
         <div className="space-y-4 pb-2">
+          <QuickSetup/>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {["Prosty", "Biznes", "Księgowy"].map((label, i) => (
               <Button

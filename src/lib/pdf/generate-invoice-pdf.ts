@@ -149,6 +149,8 @@ export async function generateInvoicePdfBuffer(
     color: lightBg,
   });
 
+  if(config.layout==="frame")page.drawRectangle({x:40,y:y-122,width:width-80,height:132,borderWidth:1.6,borderColor:primaryColor});
+  if(config.layout==="band")page.drawRectangle({x:40,y:y+6,width:width-80,height:4,color:primaryColor});
   if (logoImage) {
     page.drawImage(logoImage, {
       x: 52,
@@ -544,6 +546,7 @@ export async function generateInvoicePdfBuffer(
     thickness: 0.5,
     color: borderColor,
   });
+  if(config.signature)footerPage.drawText(cleanText(config.signature),{x:40,y:18,size:7.5,font:fontBold,color:primaryColor,maxWidth:width-80});
   footerPage.drawText(cleanText(config.footerText), {
     x: 40,
     y: 32,

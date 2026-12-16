@@ -158,6 +158,8 @@ export default function ExpensesPage() {
   }, [expenses, summaryCurrency]);
 
   // Filtrowanie
+  const [limit,extend]=React.useState(50);
+  React.useEffect(()=>extend(50),[scope,search,paymentFilter,categoryFilter,workflowFilter]);
   const filteredExpenses = React.useMemo(() => {
     return expenses.filter((e) => {
       if (workflowFilter !== "all" && e.workflowStatus !== workflowFilter) return false;
@@ -538,7 +540,7 @@ export default function ExpensesPage() {
               </thead>
               <tbody>
                 <AnimatePresence>
-                  {filteredExpenses.map((item) => {
+                  {filteredExpenses.slice(0,Math.max(limit,linkedExpenseId?1+filteredExpenses.findIndex(e=>e.id===linkedExpenseId):0)).map((item) => {
                     const wf = WORKFLOW_MAP[item.workflowStatus] || { label: item.workflowStatus, tone: "neutral" };
                     return (
                       <motion.tr
@@ -645,6 +647,7 @@ export default function ExpensesPage() {
                 </AnimatePresence>
               </tbody>
             </table>
+            {limit<filteredExpenses.length&&<Button variant="outline" className="m-2" onClick={()=>extend(limit+50)}>Pokaż więcej kosztów ({limit} z {filteredExpenses.length})</Button>}
           </div>
         )}
       </Card>

@@ -70,3 +70,34 @@ test("encrypted drafts are authenticated, scoped to company and user and reject 
   assert.equal(await unseal("company:user", "test-only-secret", backup), data);
   await assert.rejects(unseal("company:user", "wrong-password", backup));
 });
+const { indexContractors, filterOffers } = require("../../src/lib/offer-index");
+const { printConfig } = require("../../src/lib/pdf/print-config");
+const { personalMessage } = require("../../src/lib/pdf/brand");
+test("offer search spans every batch and uses the selected company's contractor index", () => {
+  const items = Array.from({ length: 3000 }, (_, i) => ({
+    number: "OF/" + i,
+    title: "Test",
+    status: i % 2 ? "sent" : "draft",
+    contractorId: String(i),
+  }));
+  const indexed = indexContractors([{ id: "2999", name: "Firma Kraków" }]);
+  assert.equal(filterOffers(items, indexed, "kraków", "sent")[0].number, "OF/2999");
+  assert.equal(filterOffers(items, indexed, "kraków", "draft").length, 0);
+  assert.equal(filterOffers(items, indexed, "", "all").length, 3000);
+});
+test("brand templates constrain input and substitute named fields once", () => {
+  const cfg = {
+    layout: "band",
+    accentColor: "#112233",
+    footerText: "Opis",
+    signature: "Jan",
+    message: "{firma} · {numer} · {termin}",
+  };
+  assert.deepEqual(printConfig(cfg), cfg);
+  assert.throws(() => printConfig({ ...cfg, signature: "A\nB" }));
+  assert.throws(() => printConfig({ ...cfg, message: "A".repeat(1201) }));
+  assert.equal(
+    personalMessage(cfg.message, cfg.signature, { firma: "A {numer}", numer: "123", termin: "01.03" }),
+    "A {numer} · 123 · 01.03\n\nJan",
+  );
+});
