@@ -1,3 +1,4 @@
+import {comparison} from "./advice"
 import { addCalendarDays } from "../scheduling";
 import { isIsoCalendarDate } from "../nbp";
 
@@ -5,6 +6,7 @@ export type Bill = {
   id: string;
   number: string;
   kind: "sale" | "purchase" | "expense";
+  clientId?:string;
   party: string;
   date: string;
   due?: string | null;
@@ -332,7 +334,7 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
     return { month, rows: [...totals.values()] };
   });
   return {
-    months,
+    comparison:comparison(documents,today),months,
     subscriptions: subscriptions.slice(0, 100),
     calendar,
     tips,

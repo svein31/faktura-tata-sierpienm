@@ -1,4 +1,6 @@
 "use client";
+import { Answer, Explain } from "./answers";
+import { requestTopic } from "@/lib/assistant/advice";
 import { useState } from "react";
 import Link from "next/link";
 import { Sparkles } from "lucide-react";
@@ -6,7 +8,13 @@ import { Button } from "@/components/ui/button";
 import type { Analysis } from "@/lib/assistant/analysis";
 import { classify, risk, matchingTips } from "@/lib/assistant/adviser";
 import { useLayoutPrefs } from "./layout";
-export function Adviser({ data }: { data: Analysis & { total: number; limited: boolean } }) {
+export function Adviser({
+  data,
+  id,
+}: {
+  id: string;
+  data: Analysis & { aiEnabled?: boolean; total: number; limited: boolean };
+}) {
   const [query, edit] = useState(""),
     [question, ask] = useState("");
   const { masked } = useLayoutPrefs();
@@ -40,7 +48,16 @@ export function Adviser({ data }: { data: Analysis & { total: number; limited: b
         </Button>
       </form>
       <div className="flex flex-wrap gap-2">
-        {["Kto nie zapłacił?", "Jakich dokumentów brakuje?", "Co podrożało?", "Możliwe duplikaty"].map((q) => (
+        {[
+          "Kto nie zapłacił?",
+          "Jakich dokumentów brakuje?",
+          "Co podrożało?",
+          "Możliwe duplikaty",
+          "Porównaj miesiące",
+          "Najwięksi klienci",
+          "Przygotuj fakturę",
+          "Co jeśli wydam 500 zł?",
+        ].map((q) => (
           <button
             key={q}
             className="rounded-full border px-3 py-2 text-xs hover:bg-muted"
@@ -54,11 +71,14 @@ export function Adviser({ data }: { data: Analysis & { total: number; limited: b
         ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        Lokalne rozpoznawanie tematu. Pokazuję pasujące sprawy z analizy firmy. Pytanie zostaje w przeglądarce.
+        Lokalne rozpoznawanie tematu. Pokazuję pasujące sprawy z analizy firmy. Przycisk „Zapytaj” analizuje
+        pytanie lokalnie.
       </p>
       {question && (
         <div className="space-y-3 border-t pt-3" role="status">
-          {!intent ? (
+          {requestTopic(question) ? (
+            <Answer key={question} data={data} question={question} />
+          ) : !intent ? (
             "Nie rozpoznaję tematu. Wybierz przykład powyżej."
           ) : intent === "prognoza" ? (
             <a className="text-primary underline" href="#srodki">
@@ -92,6 +112,7 @@ export function Adviser({ data }: { data: Analysis & { total: number; limited: b
           )}
         </div>
       )}
+      {data.aiEnabled && <Explain id={id} query={query} />}
     </section>
   );
 }

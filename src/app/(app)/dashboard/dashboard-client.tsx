@@ -1,4 +1,5 @@
 "use client";
+import {Day} from "@/components/assistant/day"
 import {Board} from "@/components/assistant/layout";
 
 import {ViewControls, AddMenu,useLayoutPrefs,shown} from "@/components/assistant/layout"
@@ -391,6 +392,7 @@ function Tasks({ data }: { data: Overview }) {
           </span>
         )}
       </div>
+      <Day data={data}/>
       {actions.length ? (
         <ul className="divide-y">
           {shown.map((action) => {

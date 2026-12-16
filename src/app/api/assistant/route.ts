@@ -1,3 +1,6 @@
+import { aiSettings, aiContext, explain } from "@/lib/assistant/explain";
+import { rateLimitSubject } from "@/lib/rate-limit";
+import { readJson } from "@/lib/api";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { ApiError, handleApiError, json } from "@/lib/api";
@@ -10,12 +13,37 @@ import { inspect, type Bill } from "@/lib/assistant/analysis";
 import { objectId } from "@/lib/company-scope";
 export const runtime = "nodejs";
 export async function GET(req: Request) {
+  return run(req, false);
+}
+export async function POST(req: Request) {
+  return run(req, true);
+}
+async function run(req: Request, ask: boolean) {
   try {
     const user = await getSessionUser();
     if (!user) throw new ApiError(401, "Zaloguj się.");
     const {
-      company: { id: companyId },
+      company: { id: companyId, userId: owner },
     } = await companyAccess(prisma, user.id, new URL(req.url).searchParams.get("companyId"), "canExport");
+    const model = owner === user.id ? aiSettings(companyId, user.id) : undefined;
+    let question = "";
+    if (ask) {
+      if (!model) throw new ApiError(403, "Firma nie ma włączonych odpowiedzi AI.");
+      const body = await readJson(req);
+      if (
+        body.confirm !== true ||
+        typeof body.question !== "string" ||
+        !body.question.trim() ||
+        body.question.length > 300
+      )
+        throw new ApiError(400, "Potwierdź zakres pytania.");
+      question = body.question.trim();
+      if (
+        !(await rateLimitSubject(user.id + ":" + companyId, { max: 12, windowMs: 3600000 }, "assistant-model"))
+          .allowed
+      )
+        throw new ApiError(429, "Limit 12 zapytań na godzinę.");
+    }
     let banking = true;
     try {
       await companyAccess(prisma, user.id, companyId, "canRecordPayments");
@@ -104,11 +132,14 @@ export async function GET(req: Request) {
     const late = (date: string, created: Date) =>
       periods.some((p) => p.month === date.slice(0, 7) && p.closedAt && created > p.closedAt);
     const bills: Bill[] = invoices
-      .filter((i) => isAccountingInvoice(i) && !i.isCorrection && i.status !== "draft" && i.documentStatus !== "ready")
+      .filter(
+        (i) => isAccountingInvoice(i) && !i.isCorrection && i.status !== "draft" && i.documentStatus !== "ready",
+      )
       .map((i) => ({
         id: i.id,
         number: i.number,
         kind: i.type === "sale" ? "sale" : "purchase",
+        clientId: i.contractorId,
         party: parties.get(i.contractorId) || "",
         date: i.issueDate,
         due: i.dueDate,
@@ -150,14 +181,22 @@ export async function GET(req: Request) {
       today,
     );
     // Keep urgent notifications visible even when the response reaches its display limit.
-    const rank = {Termin:0,"Księgowość":1,Kontrola:2,"Brak dokumentu":3,Koszty:4}
-    report.tips.sort((a,b)=>rank[a.kind]-rank[b.kind])
+    const rank = { Termin: 0, Księgowość: 1, Kontrola: 2, "Brak dokumentu": 3, Koszty: 4 };
+    report.tips.sort((a, b) => rank[a.kind] - rank[b.kind]);
+    const limited = [invoices, expenses, transfers].some((rows) => rows.length === take);
+    if (ask && model) {
+      const result = await explain(model, question, aiContext(report, today, limited));
+      const current = await companyAccess(prisma, user.id, companyId, "canExport");
+      if (current.company.userId !== user.id) throw new ApiError(403, "Zmieniono właściciela.");
+      return json({ result });
+    }
     return json({
+      aiEnabled: !!model,
       ...report,
       today,
       since,
       banking,
-      limited: [invoices, expenses, transfers].some((rows) => rows.length === take),
+      limited,
       total: report.tips.length,
       tips: report.tips.slice(0, 300),
     });

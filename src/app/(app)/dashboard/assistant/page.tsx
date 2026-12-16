@@ -115,7 +115,7 @@ function Workspace({ id }: { id: string }) {
                   </p>
                 )}
               </section>
-              <Adviser data={data} />
+              <Adviser data={data} id={id} />
               <Planning data={data} />
               <MonthCheck id={id} today={data.today} />
               <Monthly data={data} />
