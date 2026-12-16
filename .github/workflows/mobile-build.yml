@@ -37,7 +37,7 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: mobile-app/android
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0"
           bash gradlew --no-daemon :app:assembleDebug :app:bundleRelease
       - name: Build iOS simulator app
         if: runner.os == 'macOS'
