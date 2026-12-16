@@ -1,5 +1,6 @@
 "use client";
 
+import {useDraftHistory} from "./draft-history";
 import * as React from "react";
 import { useShallow } from "zustand/react/shallow";
 import dynamic from "next/dynamic";
@@ -131,7 +132,7 @@ const emptyRecipient: RecipientDraft = {
   phone: "",
 };
 
-interface FormState {
+export interface FormState {
   hasRecipient?: boolean;
   recipient?: RecipientDraft;
   gtuText?: string;
@@ -495,65 +496,13 @@ export function InvoiceCreator() {
     return () => rateRequest.current?.abort();
   }, [form.currency, form.issueDate, form.saleDate, fetchNbpRate]);
 
-  // ── Autosave stanu roboczego w localStorage ──
-  const DRAFT_KEY = `fakturo_local_draft_v3_${defaultCompany.id}`;
-  const [autosaveStatus, setAutosaveStatus] = React.useState<"idle" | "saving" | "saved">("idle");
-  const [hasRecoverableDraft, setHasRecoverableDraft] = React.useState<boolean>(false);
-  const [recoverableDate, setRecoverableDate] = React.useState<string>("");
   const [numberMode, setNumberMode] = React.useState<"auto" | "manual" | null>(() => draftInvoice && !draftInvoiceIsNew ? "manual" : null);
-
-  React.useEffect(() => {
-    if (!draftInvoice || draftInvoiceIsNew) {
-      try {
-        const saved = localStorage.getItem(DRAFT_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed?.form && (parsed.form.contractorId || parsed.form.lines?.length > 1 || parsed.form.lines?.[0]?.name)) {
-            setHasRecoverableDraft(true);
-            setRecoverableDate(parsed.savedAt ? new Date(parsed.savedAt).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }) : "");
-          }
-        }
-      } catch {}
-    }
-  }, [draftInvoice, draftInvoiceIsNew, DRAFT_KEY]);
-
-  React.useEffect(() => {
-    const isKsef = Boolean(draftInvoice?.ksefNumber || draftInvoice?.ksef?.number);
-    if (isKsef || hasRecoverableDraft || (draftInvoice && !draftInvoiceIsNew)) return;
-    setAutosaveStatus("saving");
-    const t = setTimeout(() => {
-      try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify({ form, numberMode, selectedBankAccountId, savedAt: new Date().toISOString() }));
-        setAutosaveStatus("saved");
-      } catch {}
-    }, 800);
-    return () => clearTimeout(t);
-  }, [form, numberMode, draftInvoice, selectedBankAccountId, hasRecoverableDraft, DRAFT_KEY]);
-
-  const handleRecoverDraft = () => {
-    try {
-      const saved = localStorage.getItem(DRAFT_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed?.form) {
-          if (parsed.form.sellerCompanyId === defaultCompany.id) {
-            setForm(parsed.form);
-            setNumberMode(parsed.numberMode === "auto" || parsed.numberMode === "manual" ? parsed.numberMode : parsed.form.number ? "manual" : null);
-            setSelectedBankAccountId(parsed.selectedBankAccountId && parsed.selectedBankAccountId !== "saved" ? parsed.selectedBankAccountId : "auto");
-          }
-          toast("success", "Przywrócono wersję roboczą", `Zapisana o: ${recoverableDate}`);
-        }
-      }
-    } catch {}
-    setHasRecoverableDraft(false);
-  };
-
-  const handleDiscardRecoverableDraft = () => {
-    try {
-      localStorage.removeItem(DRAFT_KEY);
-    } catch {}
-    setHasRecoverableDraft(false);
-  };
+  const {panel:historyPanel,finish:finishDraft,autosaveStatus}=useDraftHistory(form.sellerCompanyId,!!form.sellerCompanyId&&form.sellerCompanyId===defaultCompany.id&&(!draftInvoice||draftInvoiceIsNew)&&!form.isCorrection&&!cloneId,{form,numberMode,selectedBankAccountId,newContractorTaxIdType},saved=>{
+    setForm(saved.form)
+    setNumberMode(saved.numberMode==="manual"||saved.numberMode==="auto"?saved.numberMode:null)
+    setSelectedBankAccountId(saved.selectedBankAccountId&&saved.selectedBankAccountId!=="saved"?saved.selectedBankAccountId:"auto")
+    setNewContractorTaxIdType(saved.newContractorTaxIdType||"nip")
+  });
   const [saving, setSaving] = React.useState<"save" | "draft" | "ksef" | null>(null);
   const { markCreated } = useInvoiceCreatedFeedback();
   const [errors, setErrors] = React.useState<string[]>([]);
@@ -1065,7 +1014,7 @@ export function InvoiceCreator() {
     try {
       const inv = await buildInvoice("issued");
       const saved = await persist(inv);
-      try { localStorage.removeItem(DRAFT_KEY); } catch {}
+      finishDraft();
       toast("success", `Zapisano ${form.isProforma ? "fakturę proforma" : "fakturę"} ${saved.number}`, "Dokument oznaczony jako wystawiony.");
       store.setDraft(null, true);
       router.push("/invoices");
@@ -1098,7 +1047,7 @@ export function InvoiceCreator() {
     try {
       const inv = await buildInvoice("draft");
       const saved = await persist(inv);
-      try { localStorage.removeItem(DRAFT_KEY); } catch {}
+      finishDraft();
       toast("success", "Szkic zapisany", saved.number);
       store.setDraft(null, true);
       router.push("/invoices");
@@ -1141,7 +1090,7 @@ export function InvoiceCreator() {
       // Keep the persisted identity if transport fails, so retries update this document instead of creating a duplicate.
       store.setDraft(saved, false, true);
       setForm(previous => ({ ...previous, number: saved.number, contractorId: saved.contractorId, useNewContractor: false }));
-      try { localStorage.removeItem(DRAFT_KEY); } catch {}
+      finishDraft();
       const xmlRes = await import("@/lib/xml");
       const xml = xmlRes.buildFaVatXml(saved, effectiveSellerCompany, effectiveContractor);
       const res = await fetch("/api/ksef/send", {
@@ -1315,26 +1264,7 @@ export function InvoiceCreator() {
           </div>
         )}
 
-        {/* Baner przywracania niezapisanej wersji roboczej */}
-        {hasRecoverableDraft && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/10 p-3.5 text-xs text-foreground">
-            <div className="flex items-center gap-2.5">
-              <Save className="h-4 w-4 text-primary shrink-0" />
-              <span>
-                Wykryto niezapisaną wersję roboczą faktury z <b>{recoverableDate}</b>. Czy chcesz przywrócić dane?
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <Button size="sm" onClick={handleRecoverDraft} className="h-7 text-xs px-3 font-semibold">
-                Przywróć
-              </Button>
-              <Button size="sm" variant="ghost" onClick={handleDiscardRecoverableDraft} className="h-7 text-xs px-2.5 text-muted-foreground">
-                Odrzuć
-              </Button>
-            </div>
-          </div>
-        )}
-
+        {historyPanel}
         {isKsefRegistered && (
           <div className="flex items-start gap-2.5 rounded-xl border border-success/30 bg-success/10 p-3.5 text-[12.5px] text-success dark:text-success">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success dark:text-success" />

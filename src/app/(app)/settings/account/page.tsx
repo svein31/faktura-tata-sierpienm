@@ -1,4 +1,5 @@
 "use client";
+import {AccessEvents} from "@/components/access-events";
 import { StepUpConfirmation, SessionDevices } from "@/components/security-controls";
 import { MfaSettings } from "@/components/mfa-settings";
 
@@ -288,7 +289,7 @@ export default function AccountSettingsPage() {
         ]}
       />
 
-      {activeTab === "security" && <><MfaSettings /><StepUpConfirmation /></>}
+      {activeTab === "security" && <><AccessEvents /><MfaSettings /><StepUpConfirmation /></>}
       {activeTab === "sessions" && <SessionDevices />}
       {activeTab === "billing" && <SubscriptionCard />}
 

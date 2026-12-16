@@ -321,17 +321,15 @@ export async function browserChecks(base, db) {
     await expect(page.getByLabel('Numer faktury', { exact: true })).toHaveValue(/KLIENT\/001\/\d{4}/);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Mobile invoice creator overflow');
     assert.equal(await page.locator('select:not([aria-hidden="true"])').count(), 0, 'Visible invoice dropdowns use themed controls; native proxies support form validation');
-    await page.waitForFunction(() => Object.keys(localStorage).some(key => key.startsWith('fakturo_local_draft_v3_') && JSON.parse(localStorage.getItem(key)).numberMode === 'auto'));
-    await page.evaluate(() => {
-      const key = Object.keys(localStorage).find(key => key.startsWith('fakturo_local_draft_v3_'));
-      const saved = JSON.parse(localStorage.getItem(key));
-      saved.form.number = 'RECOVER-009'; saved.numberMode = 'manual'; saved.form.lines[0].name = 'Odtworzona pozycja';
-      localStorage.setItem(key, JSON.stringify(saved));
-    });
+    await page.getByRole('button',{name:'Wpisz numer ręcznie',exact:true}).click();
+    await page.getByLabel('Numer faktury',{exact:true}).fill('RECOVER-009');
+    await page.locator('[data-invoice-field="lines.0.name"]:visible').first().fill('Odtworzona pozycja');
+    await page.getByText('Zapisano lokalnie',{exact:true}).waitFor();
+    const snapshot = await page.evaluate(()=>Object.entries(localStorage).find(([key])=>key.startsWith('fp:versions:')));
+    assert.ok(snapshot && !snapshot[1].includes('RECOVER-009') && !snapshot[1].includes('Odtworzona pozycja'));
     await page.reload();
     await expect(page.getByRole('button', { name: 'Przywróć', exact: true })).toBeVisible();
-    // Rendering the recovery prompt must not overwrite the saved payload before the user accepts it.
-    await page.waitForFunction(() => Object.keys(localStorage).some(key => key.startsWith('fakturo_local_draft_v3_') && JSON.parse(localStorage.getItem(key)).form.number === 'RECOVER-009'));
+    assert.equal(await page.evaluate(key=>localStorage.getItem(key),snapshot[0]),snapshot[1]);
     await page.getByRole('button', { name: 'Przywróć', exact: true }).click();
     await expect(page.getByLabel('Numer faktury', { exact: true })).toHaveValue('RECOVER-009');
     await expect(page.getByRole('button', { name: 'Wpisz numer ręcznie', exact: true })).toHaveAttribute('aria-pressed', 'true');
