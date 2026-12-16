@@ -114,6 +114,7 @@ async function run(req: Request, ask: boolean) {
               amount: true,
               currency: true,
               counterpartyName: true,
+              counterpartyIban: true,
               matchStatus: true,
               matchSignals: true,
             },
@@ -166,6 +167,27 @@ async function run(req: Request, ask: boolean) {
         category: e.category,
         late: late(e.issueDate, e.createdAt),
       });
+    if (banking) {
+      const ids = bills.filter((b) => b.kind === "sale" && b.paid === b.gross && b.gross > 0).map((b) => b.id);
+      if (ids.length) {
+        const payments = await prisma.paymentRecord.groupBy({
+          by: ["invoiceId"],
+          where: { invoiceId: { in: ids } },
+          _max: { paidAt: true },
+          _sum: { amount: true },
+        });
+        const dates = new Map(payments.map((p) => [p.invoiceId, p]));
+        for (const bill of bills) {
+          const p = dates.get(bill.id);
+          if (
+            bill.kind === "sale" &&
+            p?._max.paidAt &&
+            Math.round((p._sum.amount ?? 0) * 100) === Math.round(bill.gross * 100)
+          )
+            bill.settledAt = warsawDate(p._max.paidAt);
+        }
+      }
+    }
     const report = inspect(
       bills,
       transfers
@@ -175,6 +197,7 @@ async function run(req: Request, ask: boolean) {
           date: t.bookingDate,
           amount: t.amount,
           currency: t.currency,
+          iban: t.counterpartyIban,
           party: t.counterpartyName || "",
           pending: PENDING_BANK_STATUSES.includes(t.matchStatus),
         })),
@@ -182,7 +205,9 @@ async function run(req: Request, ask: boolean) {
     );
     // Keep urgent notifications visible even when the response reaches its display limit.
     const rank = { Termin: 0, Księgowość: 1, Kontrola: 2, "Brak dokumentu": 3, Koszty: 4 };
-    report.tips.sort((a, b) => rank[a.kind] - rank[b.kind]);
+    report.tips.sort(
+      (a, b) => (a.signal === "account" ? -1 : rank[a.kind]) - (b.signal === "account" ? -1 : rank[b.kind]),
+    );
     const limited = [invoices, expenses, transfers].some((rows) => rows.length === take);
     if (ask && model) {
       const result = await explain(model, question, aiContext(report, today, limited));

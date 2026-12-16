@@ -118,7 +118,8 @@ export function Adviser({
 }
 export function Stress({ data, starting }: { data: Analysis & { today: string }; starting: number }) {
   const [delay, set] = useState(0);
-  const r = risk(data, starting, delay);
+  const history = delay === -1;
+  const r = risk(history ? { ...data, calendar: data.outlook.calendar } : data, starting, history ? 0 : delay);
   return (
     <div className="space-y-3 border-t pt-4">
       <label className="flex flex-wrap items-center justify-between gap-2 font-medium">
@@ -128,6 +129,9 @@ export function Stress({ data, starting }: { data: Analysis & { today: string };
           value={delay}
           onChange={(e) => set(Number(e.target.value))}
         >
+          <option value="-1" disabled={!data.outlook.covered}>
+            Według historii klientów
+          </option>
           {[0, 7, 14, 30].map((n) => (
             <option key={n} value={n}>
               {n ? n + " dni" : "Terminowo"}
@@ -135,6 +139,32 @@ export function Stress({ data, starting }: { data: Analysis & { today: string };
           ))}
         </select>
       </label>
+      {history ? (
+        <div className="space-y-2 rounded-lg border p-3 text-xs">
+          <p>
+            Historia płatności dla {data.outlook.covered} z {data.outlook.total} przyszłych należności w PLN.
+            Stosujemy medianę opóźnień z 3–12 pełnych rozliczeń klienta z ostatniego roku. Przy braku danych
+            zostaje termin faktury. Wydatki bez zmian.
+          </p>
+          {data.outlook.adjustments.map((a) => (
+            <Link className="block border-t pt-2 hover:underline" key={a.id} href={"/invoices/" + a.id}>
+              <b>
+                {a.party} · {a.number}
+              </b>
+              <br />
+              {a.due} → {a.date} · +{a.delay} dni · próba {a.count}
+            </Link>
+          ))}
+          <p>Pokazujemy do 20 przesunięć. Saldo w tym scenariuszu jest niezależne od tabeli terminowej poniżej.</p>
+        </div>
+      ) : data.outlook.covered > 0 ? (
+        <p className="text-xs">Możesz też wybrać prognozę według historii klientów w polu powyżej.</p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Prognoza według historii wymaga dostępu do płatności i co najmniej trzech rozliczeń klienta z przyszłą
+          należnością.
+        </p>
+      )}
       <div
         role="status"
         className={"rounded-xl p-3 " + (r.first ? "border border-amber-500/60 bg-amber-500/5" : "bg-muted")}
