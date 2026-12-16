@@ -1,3 +1,4 @@
+import { jpkOptions } from "@/lib/assistant/jpk-upload";
 import {consentView} from "@/lib/banking/consent";
 import {filingConfig} from "@/lib/assistant/filing";
 import {merchant} from "@/lib/assistant/blik";
@@ -34,7 +35,7 @@ export async function GET(req: Request) {
       ["BLIK",blik?.ownerId===user.id?(blik.live?"Stripe · produkcja":"Stripe · test"):""],
       ["SMSAPI",sms?(sms.reportKey?"Wysyłka i raporty":"Wysyłka"):""],
       ["Sklepy",sources(companyId).join(", ")],
-      ["e-Deklaracje",mf?((mf.live?"Produkcja":"Test")+(mf.submit?" · PIT i UPO":" · status i UPO")):""]
+      ["Bramka MF",mf?[(mf.live?"Produkcja":"Test"),mf.submit?"PIT":"",jpkOptions(companyId,user.id,mf.live,"")?"JPK":"","status i UPO"].filter(Boolean).join(" · "):""]
     ];
     return json({ keys, webhooks, deliveries, providers,bank:await consentView(companyId,user.id) });
   } catch (e) { return handleApiError(e); }

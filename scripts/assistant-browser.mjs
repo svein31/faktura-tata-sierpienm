@@ -1,3 +1,4 @@
+import jpkFixtures from "./jpk-fixtures.cjs";
 /** Run against a local build and a disposable MongoDB replica set only. */
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
@@ -138,7 +139,7 @@ try {
       receivedAt: date,
     },
   });
-  if(process.argv.includes("--providers"))env.FP_EDEKLARACJE=JSON.stringify({[company.id]:{ownerId:owner.id,mode:"test",submit:true}});
+  if(process.argv.includes("--providers"))env.FP_EDEKLARACJE=JSON.stringify({[company.id]:{ownerId:owner.id,mode:"test",submit:true,...jpkFixtures.testJpk()}});
   console.log("Created fixtures");
   server = spawn(
     process.execPath,

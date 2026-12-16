@@ -344,3 +344,94 @@ test("Consent must point to the official consent page", () => {
   ])
     assert.throws(() => bankUrl(candidate));
 });
+const { prepareJpk, verifyPackage, uploadJpk, jpkOptions } = require("../../src/lib/assistant/jpk-upload");
+const { example, signedExample } = require("../jpk-fixtures.cjs");
+const { generateKeyPairSync, createHash } = require("node:crypto");
+const { publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const opts = { scope: "test-only", nip, live: false, publicKey, key: "x".repeat(36) };
+test("JPK single deflated ZIP loads back, packages are randomized and bound to XML, owner and environment", () => {
+  const z = require("../../src/lib/zip").zipFiles(
+    [{ name: "sample.xml", data: example }],
+    require("node:zlib").deflateRawSync,
+  );
+  assert.equal(z.readUInt16LE(8), 8);
+  assert.deepEqual(require("node:zlib").inflateRawSync(z.subarray(40, 40 + z.readUInt32LE(18))), example);
+  assert.equal(jpkOptions(companyId, ownerId, false, nip, "{}"), undefined);
+  assert.throws(() => prepareJpk(example, { ...opts, nip: "5250001003" }));
+  const p = prepareJpk(example, opts);
+  assert.equal(p.year, "2026-04");
+  assert.notEqual(prepareJpk(example, opts).cipher, p.cipher);
+  assert.ok(!p.manifest.includes(nip));
+  assert.ok(p.manifest.includes(createHash("sha256").update(example).digest("base64")));
+  const signed = signedExample(p.manifest);
+  for (const changed of [
+    { cipher: p.cipher.slice(17) },
+    { hash: "a".repeat(64) },
+    { year: "2026-05" },
+    { manifest: "test" },
+  ])
+    assert.throws(() => verifyPackage({ ...p, ...changed }, signed, opts));
+  assert.throws(() => verifyPackage(p, signed, { ...opts, scope: "different" }));
+  assert.throws(() => verifyPackage(p, signedExample(p.manifest.replace("JPK_VAT", "other")), opts));
+  assert.throws(() => verifyPackage(p, Buffer.from(p.manifest), opts));
+  assert.equal(verifyPackage(p, signed, opts).summary.hash, p.hash);
+});
+test("JPK three-step upload uses only the designated storage, persists reference before PUT and stops after failure", async () => {
+  const p = prepareJpk(example, opts),
+    verified = verifyPackage(p, signedExample(p.manifest), opts);
+  const blob = "11356588-fe89-49ba-a21d-c91d7f0ffeff",
+    sum = createHash("md5").update(verified.file).digest("base64");
+  const root = "https://test-e-dokumenty.mf.gov.pl/api/Storage/";
+  for (const mode of ["success", "host", "checksum", "interrupted"]) {
+    const log = [];
+    const put = "https://taxdocumentstorage01tst.blob.core.windows.net/" + ref + "/" + blob + "?sig=example";
+    const task = uploadJpk(
+      verified,
+      false,
+      async (id) => {
+        assert.equal(id, ref);
+        log.push("persist");
+      },
+      async (url, o) => {
+        assert.equal(o.redirect, "error");
+        if (url === root + "InitUploadSigned") {
+          log.push("init");
+          assert.deepEqual(Buffer.from(o.body), verified.signed);
+          return Response.json({
+            ReferenceNumber: ref,
+            RequestToUploadFileList: [
+              {
+                Method: "PUT",
+                Url: mode === "host" ? put.replace(".net/", ".net.example/") : put,
+                BlobName: blob,
+                FileName: verified.filename,
+                HeaderList: [
+                  { Key: "x-ms-blob-type", Value: "BlockBlob" },
+                  { Key: "Content-MD5", Value: mode === "checksum" ? "bad" : sum },
+                ],
+              },
+            ],
+          });
+        }
+        if (url === put) {
+          log.push("put");
+          assert.equal(o.method, "PUT");
+          assert.equal(o.headers["Content-MD5"], sum);
+          assert.deepEqual(Buffer.from(o.body), verified.file);
+          return new Response(null, { status: mode === "interrupted" ? 500 : 201 });
+        }
+        log.push("finish");
+        assert.equal(url, root + "FinishUpload");
+        assert.deepEqual(JSON.parse(o.body), { ReferenceNumber: ref, AzureBlobNameList: [blob] });
+        return new Response(null, { status: 200 });
+      },
+    );
+    if (mode === "success") {
+      assert.equal((await task).ref, ref);
+      assert.deepEqual(log, ["init", "persist", "put", "finish"]);
+    } else {
+      await assert.rejects(task);
+      assert.deepEqual(log, mode === "interrupted" ? ["init", "persist", "put"] : ["init", "persist"]);
+    }
+  }
+});

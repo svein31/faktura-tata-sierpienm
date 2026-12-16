@@ -1,4 +1,5 @@
 "use client";
+import { JpkDelivery } from "./jpk-delivery";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 type Reply = { code: string; description: string; ref: string | null; upo: string };
@@ -6,6 +7,7 @@ type Config = {
   enabled: boolean;
   live: boolean;
   submit: boolean;
+  jpkSubmit: boolean;
   history: { form: string; year: string; code: string; ref: string | null; date: string }[];
 };
 type Check = { form: string; year: string; hash: string; document: string };
@@ -84,7 +86,7 @@ export function FilingGateway({ companyId }: { companyId: string }) {
   return (
     <div className="space-y-3 rounded-xl border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <strong>e-Deklaracje · PIT i status JPK</strong>
+        <strong>Bramka MF · PIT i JPK</strong>
         <Button type="button" disabled={busy} variant="outline" onClick={() => run("load")}>
           {cfg ? "Odśwież historię" : "Otwórz bramkę MF"}
         </Button>
@@ -99,6 +101,24 @@ export function FilingGateway({ companyId }: { companyId: string }) {
             Potwierdź tożsamość w ustawieniach konta w ciągu 10 minut przed operacją. Sprawdzamy podstawowe pola
             XML. Podpis i poprawność rozliczenia wymagają niezależnej kontroli.
           </p>
+          {cfg.jpkSubmit && (
+            <JpkDelivery
+              key={companyId + String(cfg.live)}
+              url={url}
+              live={cfg.live}
+              busy={busy}
+              lock={lock}
+              reset={() => {
+                tell("");
+                show(undefined);
+              }}
+              received={(result) => {
+                setChannel("jpk");
+                reference(result.ref);
+                show(result);
+              }}
+            />
+          )}
           {cfg.submit && (
             <details className="space-y-3">
               <summary className="cursor-pointer">Podpisany PIT-28, PIT-36 lub PIT-36L</summary>
@@ -202,7 +222,7 @@ export function FilingGateway({ companyId }: { companyId: string }) {
                     disabled={busy}
                     className="break-all text-left text-primary underline"
                     onClick={() => {
-                      setChannel("pit");
+                      setChannel(r.form.startsWith("JPK") ? "jpk" : "pit");
                       reference(r.ref!);
                       show(undefined);
                     }}

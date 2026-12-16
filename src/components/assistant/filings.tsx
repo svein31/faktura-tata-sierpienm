@@ -31,10 +31,10 @@ export function Filings({ month, companyId }: { month: string; companyId: string
       <summary className="cursor-pointer font-semibold">Deklaracje i potwierdzenia</summary>
       <p>
         Okres kontrolny {month}. Zweryfikuj firmę, okres i rodzaj deklaracji w wybranym serwisie. Program
-        przygotowuje XML JPK oraz prognozy PIT i ZUS. Podpis przygotuj poza aplikacją. JPK i ZUS DRA wyślij w
-        serwisach urzędowych.
+        przygotowuje XML JPK oraz prognozy PIT i ZUS. Podpis przygotuj poza aplikacją. ZUS DRA wyślij w eZUS. Do
+        JPK możesz również użyć Klienta JPK WEB.
       </p>
-      <FilingGateway companyId={companyId} />
+      <FilingGateway key={companyId} companyId={companyId} />
       {offices.map(([name, href, action, url]) => (
         <div key={name} className="flex flex-wrap justify-between gap-2">
           <Link className="text-primary underline" href={href}>

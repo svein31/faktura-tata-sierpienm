@@ -1,3 +1,4 @@
+import { jpkOptions, prepareJpk, verifyPackage, uploadJpk } from "@/lib/assistant/jpk-upload";
 import { getSessionUser } from "@/lib/auth";
 import { requireRecentAuth } from "@/lib/security-policy";
 import { companyAccess, companyWriteAccess } from "@/lib/company-write";
@@ -39,6 +40,7 @@ async function run(req: Request, write: boolean) {
       return json({
         enabled: true,
         ...config,
+        jpkSubmit: !!jpkOptions(company.id, user.id, config.live, ""),
         history: records
           .map((r) => ({ ...(r.result as object), date: r.createdAt }))
           .filter((r) => "live" in r && r.live === config.live),
@@ -48,7 +50,7 @@ async function run(req: Request, write: boolean) {
     await requireRecentAuth(user.id);
     if (!(await rateLimitSubject(company.id, { max: 30, windowMs: 3600000 }, "mf-filing")).allowed)
       throw new ApiError(429, "Limit zapytań do MF.");
-    const b = JSON.parse(await boundedText(req, 2100000));
+    const b = JSON.parse(await boundedText(req, 2300000));
     if (b?.live !== config.live) throw new ApiError(409, "Sprawdź środowisko i odśwież formularz.");
     const profile = await prisma.companyProfile.findUniqueOrThrow({
       where: { id: company.id },
@@ -65,17 +67,23 @@ async function run(req: Request, write: boolean) {
       if (check.company.userId !== user.id) throw new ApiError(403, "Zmiana uprawnień.");
       return json(result);
     }
+    const jpk = b.action === "prepareJpk" || b.action === "sendJpk";
+    const options = jpk ? jpkOptions(company.id, user.id, config.live, nip) : undefined;
     if (
-      !config.submit ||
-      !["check", "send"].includes(b.action) ||
+      (jpk ? !options : !config.submit || !["check", "send"].includes(b.action)) ||
       typeof b.document !== "string" ||
       !/^[a-zA-Z0-9+/]+={0,2}$/.test(b.document)
     )
       throw new ApiError(400, "Sprawdź ustawienia i plik.");
-    const bytes = Buffer.from(b.document, "base64"),
-      summary = inspectPit(bytes, nip);
+    const bytes = Buffer.from(b.document, "base64");
+    if (options && b.action === "prepareJpk") return json(prepareJpk(bytes, options));
+    const pack = options ? verifyPackage(b.pack, bytes, options) : undefined;
+    const summary = pack?.summary ?? inspectPit(bytes, nip);
     if (b.action === "check") return json(summary);
-    if (b.hash !== summary.hash || b.confirm !== (config.live ? "WYŚLIJ DO MF" : "TEST"))
+    if (
+      b.hash !== summary.hash ||
+      b.confirm !== (config.live ? (jpk ? "WYŚLIJ JPK DO MF" : "WYŚLIJ DO MF") : "TEST")
+    )
       throw new ApiError(400, "Potwierdź dokładnie sprawdzony plik.");
     const id = createHash("sha256")
       .update(["mf", company.id, config.live, summary.hash].join(":"))
@@ -95,7 +103,11 @@ async function run(req: Request, write: boolean) {
       await tx.workspaceCommand.create({ data: { ...where, id, payloadHash: summary.hash, result } });
     });
     try {
-      const reply = await mfRequest(config.live, nip, { document: bytes });
+      const reply = pack
+        ? await uploadJpk(pack, config.live, async (ref) => {
+            await prisma.workspaceCommand.update({ where: { id }, data: { result: { ...result, ref } } });
+          })
+        : await mfRequest(config.live, nip, { document: bytes });
       await prisma.workspaceCommand.update({
         where: { id },
         data: { result: { ...result, code: reply.code, ref: reply.ref } },

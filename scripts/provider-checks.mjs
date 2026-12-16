@@ -1,3 +1,4 @@
+import jpkFixtures from "./jpk-fixtures.cjs";
 /** Only invoked by assistant-browser against its own temporary replica. No external credentials or network. */
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -60,7 +61,22 @@ export async function providers({
   assert.equal((await api(owner, mf)).live, false);
   await api(owner, mf, { live: true, action: "status" }, 409);
   await api(owner, mf, { live: false, action: "check", document: Buffer.from("<bad/>").toString("base64") }, 422);
-  console.log("PASS MF owner, mode and document boundaries");
+  const input = { live: false, action: "prepareJpk", document: jpkFixtures.example.toString("base64") };
+  const pack = await api(owner, mf, input);
+  assert.equal(pack.year, "2026-04");
+  const signed = jpkFixtures.signedExample(pack.manifest);
+  const post = {
+    live: false,
+    action: "sendJpk",
+    pack,
+    document: signed.toString("base64"),
+    hash: pack.hash,
+    confirm: "",
+  };
+  await api(owner, mf, post, 400);
+  await api(owner, mf, { ...post, confirm: "TEST", pack: { ...pack, year: "2026-03" } }, 409);
+  assert.equal((await api(owner, mf)).history.length, 0);
+  console.log("PASS MF owner, mode, confirmation and JPK package boundaries");
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/dashboard/assistant");
@@ -75,6 +91,19 @@ export async function providers({
     await page.getByRole("button", { name: "Oblicz ranking" }).click();
     await expect(page.getByText("Studio Kosmos · PLN", { exact: true })).toBeVisible();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    if (width === 320) {
+      await page.getByText("Deklaracje i potwierdzenia", { exact: true }).click();
+      await page.getByRole("button", { name: "Otwórz bramkę MF" }).click();
+      await page.getByText("Wyślij JPK_V7M lub JPK_V7K · wersja 3", { exact: true }).click();
+      await page
+        .getByLabel("1. Plik JPK")
+        .setInputFiles({ name: "sample.xml", mimeType: "application/xml", buffer: jpkFixtures.example });
+      await page.getByRole("button", { name: "Przygotuj paczkę" }).click();
+      await expect(page.getByText("JPK_V7M (3) · 2026-04", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Wyślij testowy JPK" })).toBeDisabled();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      console.log("PASS JPK mobile package, send remains locked");
+    }
     console.log("PASS finance " + width);
   }
   assert.deepEqual(errors, []);
