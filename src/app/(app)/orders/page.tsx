@@ -1,5 +1,7 @@
 "use client";
 
+import {useSessionUser} from "@/lib/session-context"
+import { ShopOrders } from "@/components/assistant/shops";
 import { SummaryCurrency } from "@/components/summary-currency";
 import * as React from "react";
 import { useRouter } from "next/navigation";
@@ -79,6 +81,30 @@ export default function OrdersPage() {
   const [formCurrency, setFormCurrency] = React.useState<Currency>("PLN");
   const [formNotes, setFormNotes] = React.useState("");
 
+  const draftKey="fp:order:v1:"+useSessionUser().id+":"+scope
+  const [draftScope,track]=React.useState("")
+  const [dirty,mark]=React.useState(false)
+  const [hasDraft,offer]=React.useState(false)
+  const [storageError,fail]=React.useState(false)
+  const draft=JSON.stringify({formContractorId,formNumber,formTitle,formStatus,formTotalGross,formHourlyRate,formCurrency,formNotes})
+  React.useEffect(()=>{
+    if(!modalOpen||editingOrder||draftScope!==draftKey||!dirty||hasDraft)return
+    try{sessionStorage.setItem(draftKey,draft);fail(false)}catch{fail(true)}
+  },[modalOpen,editingOrder,draftScope,draftKey,draft,dirty,hasDraft])
+  function discard(){
+    try{sessionStorage.removeItem(draftKey);offer(false);fail(false)}catch{fail(true)}
+  }
+  function recover(){
+    try{
+      const data=JSON.parse(sessionStorage.getItem(draftKey)||"null")
+      if(!data||Object.keys(JSON.parse(draft)).some(k=>typeof data[k]!=="string"))throw Error()
+      setFormContractorId(contractors.some(c=>c.id===data.formContractorId)?data.formContractorId:"")
+      setFormNumber(data.formNumber);setFormTitle(data.formTitle);setFormStatus(data.formStatus)
+      setFormTotalGross(data.formTotalGross);setFormHourlyRate(data.formHourlyRate);setFormCurrency(data.formCurrency);setFormNotes(data.formNotes)
+      mark(true);offer(false);fail(false)
+    }catch{fail(true)}
+  }
+
   const loadOrders = React.useCallback(async () => {
     try {
       setOrders([]);
@@ -103,6 +129,7 @@ export default function OrdersPage() {
   }, [loadOrders]);
 
   const resetForm = () => {
+    track("");mark(false);offer(false);fail(false)
     setEditingOrder(null);
     setFormContractorId(contractors[0]?.id || "");
     setFormTitle("Realizacja zlecenia programistycznego");
@@ -116,6 +143,8 @@ export default function OrdersPage() {
 
   const handleOpenNew = () => {
     resetForm();
+    track(draftKey)
+    try{offer(!!sessionStorage.getItem(draftKey))}catch{fail(true)}
     setModalOpen(true);
   };
 
@@ -174,6 +203,7 @@ export default function OrdersPage() {
       setOrders((previous) => editingOrder
         ? previous.map((order) => order.id === data.order.id ? data.order as Order : order)
         : [data.order as Order, ...previous]);
+      if(!editingOrder&&draftScope===draftKey&&!hasDraft)discard()
       toast("success", editingOrder ? "Zaktualizowano zlecenie" : "Utworzono zlecenie", formNumber);
       setModalOpen(false);
     } catch (error) {
@@ -298,6 +328,9 @@ export default function OrdersPage() {
         }
       />
 
+      {scope!=="legacy"&&<ShopOrders key={scope} companyId={scope} used={orders.map(o=>o.number)} pick={o=>{
+        resetForm();setFormContractorId("");setFormNumber(o.number);setFormTitle("Zamówienie "+o.number);setFormCurrency(o.currency);setFormTotalGross(o.amount.toFixed(2));setFormHourlyRate("0");setModalOpen(true);
+      }}/>}
       {/* Karty podsumowujące */}
       <div className="grid gap-4 sm:grid-cols-3">
         <Card className="p-4 bg-card  border-border/70">
@@ -552,7 +585,12 @@ export default function OrdersPage() {
           </div>
         }
       >
-        <div className="space-y-3.5 py-2 text-xs">
+        <div className="space-y-3.5 py-2 text-xs" onChange={()=>mark(true)}>
+          {!editingOrder&&draftScope===draftKey&&<div className="space-y-2 rounded-lg bg-muted p-3" role="status">
+          {hasDraft?<><p>Masz szkic w tej karcie. Przywrócenie zastąpi zawartość formularza. Nowe zmiany nie są zapisywane, dopóki nie wybierzesz opcji.</p>
+          <div className="flex flex-wrap gap-3"><Button size="sm" onClick={recover}>Przywróć szkic</Button><Button size="sm" variant="outline" onClick={discard}>Usuń szkic</Button></div></>:!storageError&&<p>{dirty?"Szkic w tej karcie":"Zmiany zostaną zapisane w tej karcie do czasu jej zamknięcia."}</p>}
+          {storageError&&<p>Nie udało się odczytać lub zapisać szkicu w przeglądarce.</p>}
+          </div>}
           <div className="space-y-1.5">
             <Label>Klient *</Label>
             <Select value={formContractorId} onChange={(e) => setFormContractorId(e.target.value)}>

@@ -1,4 +1,6 @@
 import "server-only";
+import {smsSubmit,smsConfig,smsChannel,recipientKey,localPhone} from "@/lib/assistant/sms"
+
 import { prisma } from "./db";
 import { invoiceToDto } from "./dto";
 import { requireCompanyAccess } from "./permissions";
@@ -27,9 +29,13 @@ export async function processDueReminders() {
     if (!content) continue;
     const eventKey = `${invoice.id}:${invoice.dueDate}:${content.stage}`;
     await prisma.dueReminderDelivery.upsert({ where: { eventKey }, update: {}, create: { settingId: setting.id, companyId: setting.companyId, eventKey, dueDate: invoice.dueDate, stage: content.stage, channel: "email" } });
+    if(setting.channels.includes(smsChannel)&&smsConfig(setting.companyId)){
+      const key=eventKey+":smsapi-v1"
+      await prisma.dueReminderDelivery.upsert({where:{eventKey:key},update:{},create:{settingId:setting.id,companyId:setting.companyId,eventKey:key,dueDate:invoice.dueDate,stage:content.stage,channel:smsChannel}})
+    }
   }
   let sent = 0;
-  const pending = await prisma.dueReminderDelivery.findMany({ where: { status: "pending", OR: [{channel:"email"},{channel:null},{channel:{isSet:false}}] }, orderBy: { createdAt: "asc" }, take: 5 });
+  const pending = await prisma.dueReminderDelivery.findMany({ where: { status: "pending", OR: [{channel:smsChannel},{channel:"email"},{channel:null},{channel:{isSet:false}}] }, orderBy: { createdAt: "asc" }, take: 5 });
   for (const delivery of pending) {
     if (Date.now() - start > 5000) break;
     const claim = await prisma.dueReminderDelivery.updateMany({ where: { id: delivery.id, status: "pending" }, data: { status: "sending", startedAt: new Date() } });
@@ -46,13 +52,17 @@ export async function processDueReminders() {
       }
       const contractor = await prisma.contractor.findUnique({ where: { id: invoice.contractorId } });
       if (!contractor || contractor.companyId && contractor.companyId !== setting.companyId) throw new Error("Kontrahent należy do innej firmy.");
-      const channel = "email";
-      const recipient = contractor.email;
-      if (!recipient || !isValidEmail(recipient)) throw new Error("Brak poprawnego adresu e-mail odbiorcy.");
+      const sms=delivery.channel===smsChannel
+      const channel = sms?smsChannel:"email"
+      const config=smsConfig(setting.companyId)
+      const phone=localPhone(contractor.phone)
+      if(sms&&(!config||!setting.channels.includes(smsChannel)||!phone||contractor.companyId!==setting.companyId||!setting.channels.includes(recipientKey(contractor.id,phone))))throw Error("Wyłączono SMS lub zmieniono odbiorcę.")
+      const recipient = sms?phone:contractor.email;
+      if (!recipient || (!sms&&!isValidEmail(recipient))) throw new Error("Brak poprawnego adresu e-mail odbiorcy.");
       await prisma.dueReminderDelivery.update({ where: { id: delivery.id }, data: { recipient } });
       attempted = true;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const result = await Promise.race([
+      const result = sms?await smsSubmit(config!,phone,invoice.number,invoice.dueDate,delivery.eventKey):await Promise.race([
         sendEmail({ to: recipient!, subject: content.subject, text: content.text, singleAttempt: true, signal: AbortSignal.timeout(15000) }),
         new Promise<never>((_,reject) => { timer = setTimeout(() => reject(new Error("Limit czasu wysyłki — sprawdź status u dostawcy poczty.")),17000); }),
       ]).finally(() => { if (timer) clearTimeout(timer); });

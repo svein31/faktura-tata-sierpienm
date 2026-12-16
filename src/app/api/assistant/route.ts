@@ -149,6 +149,9 @@ export async function GET(req: Request) {
         })),
       today,
     );
+    // Keep urgent notifications visible even when the response reaches its display limit.
+    const rank = {Termin:0,"Księgowość":1,Kontrola:2,"Brak dokumentu":3,Koszty:4}
+    report.tips.sort((a,b)=>rank[a.kind]-rank[b.kind])
     return json({
       ...report,
       today,

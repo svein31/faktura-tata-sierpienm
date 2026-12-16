@@ -3,6 +3,9 @@ import { ViewControls } from "@/components/assistant/layout";
 import { useEffect, useState } from "react";
 import { useAppStore } from "@/lib/store";
 import { Report } from "@/components/assistant/report";
+import { Monthly } from "@/components/assistant/monthly"
+import { Adviser } from "@/components/assistant/adviser"
+import { Planning, MonthCheck } from "@/components/assistant/planning";
 import { Trial } from "@/components/assistant/trial";
 import { Button } from "@/components/ui/button";
 import { RefreshCw, Sparkles } from "lucide-react";
@@ -112,6 +115,10 @@ function Workspace({ id }: { id: string }) {
                   </p>
                 )}
               </section>
+              <Adviser data={data} />
+              <Planning data={data} />
+              <MonthCheck id={id} today={data.today} />
+              <Monthly data={data} />
               <Report data={data} />
             </>
           ) : (

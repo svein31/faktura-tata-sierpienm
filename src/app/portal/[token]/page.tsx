@@ -1,5 +1,6 @@
 "use client";
 
+import { PortalHistory } from "@/components/portal-history";
 import * as React from "react";
 import { useParams } from "next/navigation";
 import {
@@ -34,9 +35,13 @@ export default function PortalDocumentPage() {
   const params = useParams();
   const token = params?.token as string;
 
+  return <PortalContent key={token} token={token} />;
+}
+function PortalContent({token}:{token:string}){
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [docType, setDocType] = React.useState<"invoice" | "offer" | null>(null);
+  const [checkout,setCheckout]=React.useState<{url:string;amount:number;test:boolean}>();
   const [invoice, setInvoice] = React.useState<Invoice | null>(null);
   const [offer, setOffer] = React.useState<Offer | null>(null);
   const [seller, setSeller] = React.useState<PartyInfo | null>(null);
@@ -82,7 +87,7 @@ export default function PortalDocumentPage() {
         const data = await res.json();
         setDocType(data.type);
         if (data.type === "invoice") {
-          setInvoice(data.document);
+          setInvoice(data.document); setCheckout(data.checkout);
         } else if (data.type === "offer") {
           setOffer(data.document);
         }
@@ -173,6 +178,7 @@ export default function PortalDocumentPage() {
     <div className="min-h-screen bg-background px-4 py-8 font-sans text-foreground [overflow-wrap:anywhere]">
       <div style={{ minWidth: 0, maxWidth: "860px", margin: "0 auto" }}>
         
+        <PortalHistory token={token} />
         {offer && <section className="no-print" style={{ background: "white", color: "#0f172a", border: "1px solid #cbd5e1", borderRadius: 12, padding: 20, marginBottom: 20 }}>
           <h2 style={{ fontWeight: 700 }}>Decyzja dotycząca oferty · wersja {offer.version}</h2>
           {offer.status === "sent" ? <>
@@ -200,6 +206,7 @@ export default function PortalDocumentPage() {
               <Printer size={16} />
               Drukuj / Pobierz PDF
             </Button>
+            {isInvoice&&checkout&&paymentStatus!=="paid"&&<a href={checkout.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">{checkout.test?"Test płatności · bez wpłaty":"Zapłać online"} · {checkout.amount.toFixed(2)} zł</a>}
             {isInvoice && paymentStatus !== "paid" && (
               <Button
                 onClick={() => setDeclareOpen(true)}

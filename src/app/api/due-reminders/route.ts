@@ -1,3 +1,4 @@
+import {smsConfig,smsChannel,recipientKey,localPhone} from "@/lib/assistant/sms"
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { requireCompanyAccess, getCompanyMembership } from "@/lib/permissions";
@@ -11,8 +12,8 @@ export async function GET(req: Request) {
     const user = await getSessionUser(); if (!user) throw new ApiError(401,"Nieautoryzowany.");
     const companyId = new URL(req.url).searchParams.get("companyId"); if (!objectId(companyId)) throw new ApiError(400,"Wybierz firmę.");
     if (!await getCompanyMembership(user.id,companyId)) throw new ApiError(403,"Brak dostępu.");
-    const [settings,deliveries] = await Promise.all([prisma.dueReminderSetting.findMany({where:{companyId}}),prisma.dueReminderDelivery.findMany({where:{companyId,OR:[{channel:"email"},{channel:null},{channel:{isSet:false}}]},orderBy:{createdAt:"desc"},take:50})]);
-    return json({settings: settings.map(({id,invoiceId,enabled,channels}) => ({id,invoiceId,enabled:enabled && (!channels.length || channels.includes("email"))})),deliveries:deliveries.filter(d=>!d.channel || d.channel==="email")});
+    const [settings,deliveries] = await Promise.all([prisma.dueReminderSetting.findMany({where:{companyId}}),prisma.dueReminderDelivery.findMany({where:{companyId,OR:[{channel:smsChannel},{channel:"email"},{channel:null},{channel:{isSet:false}}]},orderBy:{createdAt:"desc"},take:50})]);
+    return json({smsAvailable:!!smsConfig(companyId),settings: settings.map(({id,invoiceId,enabled,channels}) => ({id,invoiceId,withSms:channels.includes(smsChannel),enabled:enabled && (!channels.length || channels.includes("email"))})),deliveries:deliveries.filter(d=>d.channel===smsChannel||!d.channel || d.channel==="email").map(d=>d.channel===smsChannel?{...d,recipient:d.recipient?"SMS · •••"+d.recipient.slice(-3):null}:d)});
   } catch(e) {return handleApiError(e);}
 }
 export async function POST(req: Request) {
@@ -37,8 +38,15 @@ export async function POST(req: Request) {
     if(!invoice || invoice.type!=="sale" || invoice.isProforma || invoice.isCorrection)throw new ApiError(400,"Wybierz fakturę sprzedaży VAT.");
     const setting=await prisma.$transaction(async tx=>{
       await companyWriteAccess(tx,user.id,companyId,"canIssueInvoices");
+      if(body.withSms===true&&body.enabled){
+        if(!smsConfig(companyId))throw new ApiError(400,"Brak konfiguracji SMS.")
+        const contact=await tx.contractor.findFirst({where:{companyId,id:invoice.contractorId},select:{phone:true}})
+        const phone=localPhone(contact?.phone)
+        if(!phone)throw new ApiError(400,"Uzupełnij polski numer telefonu w kartotece firmy.")
+        channelData.channels.push(smsChannel,recipientKey(invoice.contractorId,phone))
+      }
       const record=await tx.dueReminderSetting.upsert({where:{invoiceId:invoice.id},create:{invoiceId:invoice.id,companyId,userId:user.id,enabled:body.enabled as boolean,...channelData},update:{enabled:body.enabled as boolean,userId:user.id,nextCheckAt:new Date(),...channelData}});
-      await recordAuditLog({client:tx,companyId,userId:user.id,documentId:invoice.id,entityType:"invoice",entityId:invoice.id,action:"due_reminder_configured",details:{enabled:record.enabled}});return record;
-    });return json({setting});
+      await recordAuditLog({client:tx,companyId,userId:user.id,documentId:invoice.id,entityType:"invoice",entityId:invoice.id,action:"due_reminder_configured",details:{enabled:record.enabled,sms:record.channels.includes(smsChannel)}});return record;
+    });return json({setting:{...setting,channels:setting.channels.filter(c=>!c.startsWith("target:"))}});
   } catch(e){return handleApiError(e);}
 }

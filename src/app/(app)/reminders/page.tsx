@@ -9,8 +9,9 @@ import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/dialog";
 
 type Data = {
-  settings: { id: string; invoiceId: string; enabled: boolean }[];
-  deliveries: { id: string; status: string; error: string | null; recipient: string | null }[];
+  smsAvailable?:boolean;
+  settings: { id: string; invoiceId: string; withSms?:boolean; enabled: boolean }[];
+  deliveries: { channel?:string; id: string; status: string; error: string | null; recipient: string | null }[];
 };
 
 export default function RemindersPage() {
@@ -71,12 +72,13 @@ export default function RemindersPage() {
           {available.map(invoice => <option key={invoice.id} value={invoice.id}>{invoice.number} · termin {invoice.dueDate}</option>)}
         </Select>
         <Button disabled={busy || !available.some(invoice => invoice.id === invoiceId)} onClick={() => void save({ invoiceId, enabled: true })}>Włącz przypomnienia e-mail</Button>
+        {data?.smsAvailable&&<Button variant="outline" disabled={busy||!available.some(i=>i.id===invoiceId)} onClick={()=>{if(confirm("Włączyć także płatne SMS-y na numer z kartoteki kontrahenta? Potwierdź zgodność danych i uprawnienie do wysyłki."))void save({invoiceId,enabled:true,withSms:true})}}>Włącz e-mail i SMS</Button>}
         <p className="text-sm text-muted-foreground">Wiadomości trafiają na adres e-mail kontrahenta. Wysyłka wymaga konfiguracji poczty przez operatora.</p>
       </Card>
       <div className="space-y-3">
         {data?.settings.map(setting => (
           <Card key={setting.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-            <div className="min-w-0 flex-1 break-words"><p className="font-medium">{number(setting.invoiceId)}</p><p className="text-sm text-muted-foreground">{setting.enabled ? "Włączone" : "Wyłączone"}</p></div>
+            <div className="min-w-0 flex-1 break-words"><p className="font-medium">{number(setting.invoiceId)}</p><p className="text-sm text-muted-foreground">{setting.enabled ? (setting.withSms?"E-mail i SMS":"Włączone") : "Wyłączone"}</p></div>
             <Button variant="outline" disabled={busy} onClick={() => void save({ invoiceId: setting.invoiceId, enabled: !setting.enabled })}>{setting.enabled ? "Wyłącz" : "Włącz"}</Button>
           </Card>
         ))}
@@ -87,7 +89,7 @@ export default function RemindersPage() {
         <Card key={delivery.id} className="space-y-2 break-words p-4">
           <p className="text-sm">{delivery.recipient || "Brak odbiorcy"} · {delivery.status}</p>
           {delivery.error && <p className="text-sm text-muted-foreground">{delivery.error}</p>}
-          {["failed", "verify_needed"].includes(delivery.status) && <Button variant="outline" disabled={busy} onClick={() => setRetry(delivery.id)}>Ponów po sprawdzeniu</Button>}
+          {delivery.channel!=="smsapi-v1"&&["failed", "verify_needed"].includes(delivery.status) && <Button variant="outline" disabled={busy} onClick={() => setRetry(delivery.id)}>Ponów po sprawdzeniu</Button>}
         </Card>
       ))}
       <ConfirmDialog open={!!retry} onClose={() => setRetry(null)} title="Ponowić wiadomość?" confirmLabel="Ponów wiadomość" danger={false}

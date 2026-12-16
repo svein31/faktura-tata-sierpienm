@@ -16,13 +16,22 @@ export type Bill = {
   category?: string;
   late?: boolean;
 };
-export type Movement = { id: string; amount: number; currency: string; date: string; party: string; pending: boolean };
+export type Movement = {
+  id: string;
+  amount: number;
+  currency: string;
+  date: string;
+  party: string;
+  pending: boolean;
+};
 export type Tip = {
   kind: "Termin" | "Brak dokumentu" | "Kontrola" | "Koszty" | "Księgowość";
   title: string;
   reason: string;
   href: string;
   action: string;
+  party?: string;
+  signal?: "rising" | "duplicate";
   reminderId?: string;
   amount?: number;
   currency?: string;
@@ -50,13 +59,22 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
   for (const b of bills) {
     const href = b.kind === "expense" ? "/expenses?expenseId=" + b.id : "/invoices/" + b.id;
     const id = b.reference?.trim() ? b.reference.trim() : "";
-    const shape = JSON.stringify([b.kind === "sale", key(b.party), key(b.number), b.date, b.currency, cents(b.gross)]);
+    const shape = JSON.stringify([
+      b.kind === "sale",
+      key(b.party),
+      key(b.number),
+      b.date,
+      b.currency,
+      cents(b.gross),
+    ]);
     const before = (id ? known.get(id) : undefined) || (b.party && b.number ? signature.get(shape) : undefined);
     if (before) {
       tips.push({
         kind: "Kontrola",
+        signal: "duplicate",
         title: "Możliwy duplikat · " + b.number,
-        reason: "Identyfikator KSeF lub dane dokumentu powtarzają się. W prognozie uwzględniono tylko pierwszy wpis.",
+        reason:
+          "Identyfikator KSeF lub dane dokumentu powtarzają się. W prognozie uwzględniono tylko pierwszy wpis.",
         href,
         action: "Porównaj",
       });
@@ -110,8 +128,12 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
     if (b.due < today)
       tips.push({
         kind: "Termin",
+        party: b.party,
         title:
-          b.number + " · " + age(today, b.due) + (age(today, b.due) === 1 ? " dzień po terminie" : " dni po terminie"),
+          b.number +
+          " · " +
+          age(today, b.due) +
+          (age(today, b.due) === 1 ? " dzień po terminie" : " dni po terminie"),
         reason:
           b.kind === "sale"
             ? b.paid
@@ -126,18 +148,31 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
       });
   }
   const costs = documents.filter((b) => b.kind !== "sale");
-  const byVendor = group(costs, (b) => (b.party ? JSON.stringify([key(b.party), b.currency, b.category || ""]) : ""));
+  const byVendor = group(costs, (b) =>
+    b.party ? JSON.stringify([key(b.party), b.currency, b.category || ""]) : "",
+  );
   const recurring: Bill[] = [];
+  const subscriptions: { party: string; date: string; annual: number; currency: string; href: string }[] = [];
   for (const rows of byVendor.values()) {
     rows.sort((a, b) => a.date.localeCompare(b.date));
     if (rows.length < 3) continue;
     const last = rows.at(-1)!,
       prev = rows.at(-2)!,
       old = rows.at(-3)!;
-    const monthly = [age(last.date, prev.date), age(prev.date, old.date)].every((days) => days >= 25 && days <= 35);
+    const monthly = [age(last.date, prev.date), age(prev.date, old.date)].every(
+      (days) => days >= 25 && days <= 35,
+    );
     const base = cents(prev.gross),
       delta = cents(last.gross) - base;
     const up = base > 0 && delta >= base * 0.1 && base === cents(old.gross);
+    if (monthly && age(today, last.date) >= 0 && age(today, last.date) <= 38)
+      subscriptions.push({
+        party: last.party,
+        date: last.date,
+        annual: cents(last.gross) * 12,
+        currency: last.currency,
+        href: last.kind === "expense" ? "/expenses?expenseId=" + last.id : "/invoices/" + last.id,
+      });
     if (monthly && age(today, last.date) <= 38 && last.category && last.category !== "inne") recurring.push(last);
     const previous = rows
       .slice(-7, -1)
@@ -160,6 +195,7 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
     if (monthly || up)
       tips.push({
         kind: "Koszty",
+        signal: up ? "rising" : undefined,
         title: last.party + (up ? " · wyższy wydatek" : " · regularny wydatek"),
         reason: up
           ? `Kwota wzrosła z ${prev.gross.toFixed(2)} do ${last.gross.toFixed(2)} ${last.currency}. ` +
@@ -227,6 +263,7 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
       if (age(t.date, rows[i - 1].date) <= 3)
         tips.unshift({
           kind: "Kontrola",
+          signal: "duplicate",
           title: "Podobne przelewy · " + t.party,
           reason:
             "Ta sama kwota i odbiorca " +
@@ -250,7 +287,8 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
           outgoing = 0;
         const end = addCalendarDays(today, days);
         for (const b of documents) {
-          if (b.currency !== currency || !b.due || !isIsoCalendarDate(b.due) || b.due < today || b.due > end) continue;
+          if (b.currency !== currency || !b.due || !isIsoCalendarDate(b.due) || b.due < today || b.due > end)
+            continue;
           const value = cents(b.gross) - cents(b.paid);
           if (b.kind === "sale") incoming += value;
           else outgoing += value;
@@ -258,6 +296,51 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
         return { days, incoming: incoming / 100, outgoing: outgoing / 100, net: (incoming - outgoing) / 100 };
       }),
     }));
-  return { tips, forecast, unknown, documents: documents.length, matched: bank.filter((t) => !t.pending).length };
+  const overdueCosts = documents.filter(
+    (b) => b.kind !== "sale" && b.due && isIsoCalendarDate(b.due) && b.due < today && b.gross > b.paid,
+  );
+  const overdue = forecast.map(({ currency }) => ({
+    currency,
+    amount:
+      overdueCosts
+        .filter((b) => b.currency === currency)
+        .reduce((sum, b) => sum + cents(b.gross) - cents(b.paid), 0) / 100,
+  }));
+  const days = new Map<string, { date: string; incoming: number; outgoing: number }>();
+  const until = addCalendarDays(today, 90);
+  for (const d of documents) {
+    if (d.currency !== "PLN" || !d.due || !isIsoCalendarDate(d.due) || d.due < today || d.due > until) continue;
+    const row = days.get(d.due) ?? { date: d.due, incoming: 0, outgoing: 0 };
+    row[d.kind === "sale" ? "incoming" : "outgoing"] += cents(d.gross) - cents(d.paid);
+    days.set(d.due, row);
+  }
+  const calendar = Array.from(days.values());
+  const months = [today, addCalendarDays(today.slice(0, 7) + "-01", -1)].map((date) => {
+    const month = date.slice(0, 7);
+    const totals = new Map<
+      string,
+      { currency: string; sales: number; cost: number; late: number; unpaid: number }
+    >();
+    for (const d of documents) {
+      if (!d.date.startsWith(month + "-") || d.date > today) continue;
+      const row = totals.get(d.currency) ?? { currency: d.currency, sales: 0, cost: 0, late: 0, unpaid: 0 };
+      row[d.kind === "sale" ? "sales" : "cost"] += cents(d.gross);
+      if (d.due && isIsoCalendarDate(d.due) && d.due < today)
+        row[d.kind === "sale" ? "late" : "unpaid"] += cents(d.gross) - cents(d.paid);
+      totals.set(d.currency, row);
+    }
+    return { month, rows: [...totals.values()] };
+  });
+  return {
+    months,
+    subscriptions: subscriptions.slice(0, 100),
+    calendar,
+    tips,
+    forecast,
+    overdue,
+    unknown,
+    documents: documents.length,
+    matched: bank.filter((t) => !t.pending).length,
+  };
 }
 export type Analysis = ReturnType<typeof inspect>;

@@ -1,3 +1,4 @@
+import {exactReceipts,scheduledFeed} from "@/lib/banking/automatic"
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { ApiError, handleApiError, json, readJson } from "@/lib/api";
@@ -15,9 +16,10 @@ import { allocationAmount, moneyCents } from "@/lib/banking/allocation";
 export const runtime = "nodejs";
 export async function POST(req: Request) {
   try {
-    const user = await getSessionUser();
+    const sync=await scheduledFeed(req);
+    const user = sync?.user??await getSessionUser();
     if (!user) throw new ApiError(401, "Nieautoryzowany.");
-    const body = await readJson(req);
+    const body = sync?.body??await readJson(req);
     const content = String(body.content ?? body.csvContent ?? "").trim();
     if (!content) throw new ApiError(400, "Wybierz wyciąg bankowy.");
     if (body.applyPayments !== undefined && typeof body.applyPayments !== "boolean") throw new ApiError(400, "Nieprawidłowy tryb importu.");
@@ -50,7 +52,8 @@ export async function POST(req: Request) {
     const contactMap = new Map(contractors.map(c => [c.id, c]));
     const candidates: ReconciliationCandidate[] = posted.map(i => ({ id: i.id, kind: "invoice", number: i.number, type: i.type === "sale" ? "sale" : "purchase", currency: i.currency, totalGross: i.totalGross || 0, paidAmount: i.paidAmount || 0, documentRevision: String(i.version), contractorName: contactMap.get(i.contractorId)?.name, contractorNip: contactMap.get(i.contractorId)?.nip || undefined }));
     for (const e of costs) if (!e.ksefRefNumber || !refs.has(e.ksefRefNumber)) candidates.push({ id: e.id, kind: "expense", number: e.number, type: "purchase", currency: e.currency, totalGross: e.totalGross, paidAmount: 0, documentRevision: e.updatedAt.toISOString(), contractorName: e.contractorName, contractorNip: e.nip || undefined });
-    const matched = reconcile(parsed.transactions, candidates, body.reviewMode === true || body.selections !== undefined), matchedCount = matched.filter(t => t.matchedInvoiceId || t.matchedExpenseId).length;
+    const matched = reconcile(parsed.transactions, candidates, !sync && (body.reviewMode === true || body.selections !== undefined)), matchedCount = matched.filter(t => t.matchedInvoiceId || t.matchedExpenseId).length;
+    if(sync)body.selections=exactReceipts(matched);
     type Selection = { transactionId: string; documentId: string; documentRevision: string; kind: "invoice" | "expense"; amount: number };
     const selections = body.selections === undefined ? null : new Map<string, Selection>();
     if (selections) {
@@ -77,6 +80,7 @@ export async function POST(req: Request) {
           if (companyId) {
             const access = await companyAccess(tx, user.id, companyId, "canRecordPayments");
             ownerId = access.company.userId;
+            if(sync&&ownerId!==user.id)throw new ApiError(403,"Zmieniono właściciela.");
             await fenceCompanyWrite(tx, companyId);
           }
           await tx.bankStatementImport.create({ data: { userId: user.id, filename: String(body.filename || "wyciag").slice(0, 200), bankFormat: parsed.format, rowCount: matched.length, matchedCount, totalAmount: Math.round(matched.reduce((s, t) => s + t.amount, 0) * 100) / 100, fileHash } });
@@ -132,6 +136,7 @@ export async function POST(req: Request) {
     }
     const totals: Record<string, number> = {};
     for (const item of matched) totals[item.currency] = Math.round(((totals[item.currency] || 0) + item.amount) * 100) / 100;
+    if(sync)return json({appliedCount,skippedCount});
     return json({ transactions: matched, format: parsed.format, rowCount: matched.length, matchedCount, totalAmount: totals.PLN || 0, totals, appliedCount, skippedCount });
   } catch (error) { return handleApiError(error); }
 }
