@@ -45,6 +45,7 @@ export function defaults(): Scenario {
 }
 export const rates = [2, 3, 5.5, 8.5, 10, 12, 12.5, 14, 15, 17];
 export type Book = {
+  nip?: string;
   period: string;
   company: string;
   entries: Entry[];

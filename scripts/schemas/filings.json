@@ -1,0 +1,174 @@
+{
+  "KodyDzialowSpecjalnychProdukcjiRolnej_v2-0E.xsd": {
+    "sha256": "004ca8e99e8fcd4444a0997543f2bbb8c85f149e4f7c42d1e355b9b5c2cab354",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2011/06/21/eD/KodyDSPR/KodyDzialowSpecjalnychProdukcjiRolnej_v2-0E.xsd"
+  },
+  "KodyKrajowUE_v3-0E.xsd": {
+    "sha256": "443b082a889f9569beaef52219e8021366f86989b1b79ca57b5adc08a1d2fd25",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2021/01/04/eD/KodyUE/KodyKrajowUE_v3-0E.xsd"
+  },
+  "KodyKrajow_v14-0E.xsd": {
+    "sha256": "5e1be66e57a69435ec38b2203bf56c225b6603396c356591395b92265b69d1be",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/11/eD/KodyKrajow/KodyKrajow_v14-0E.xsd"
+  },
+  "KodyUrzedowSkarbowychExWUS_v8-0E.xsd": {
+    "sha256": "07a3d257cf82611fe6ffca36d016f3f5b0cc6ddebbf2986c06e1fac72935f6d3",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2021/12/23/eD/KodyUrzedowSkarbowychExWUS/KodyUrzedowSkarbowychExWUS_v8-0E.xsd"
+  },
+  "KodyWalut_v2-0E.xsd": {
+    "sha256": "8c77ea4c8ff0ff0a0920d30ce3620661eceee20dedbb890b2b697af43d0d2bb1",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2025/01/04/eD/KodyWalut/KodyWalut_v2-0E.xsd"
+  },
+  "ORD-ZU(3)_v12-0E.xsd": {
+    "sha256": "56b55d9dde232f5c1eec29682b7e60e416ccace936d86632f9e41b927e26d0a5",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/28/eD/ORDZU/ORD-ZU(3)_v12-0E.xsd"
+  },
+  "PIT-28_B(20)_Z_v2-0E.xsd": {
+    "sha256": "2c050150d3fe806d3837338a477a1ab849ab95a4ed27ca3f5a4da56af9b5b860",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PIT28B/PIT-28_B(20)_Z_v2-0E.xsd"
+  },
+  "PIT-2K(9)_Z_v3-0E.xsd": {
+    "sha256": "d956ce6e9296e35d8c9e17f6771bdf47e523028490be6f3a93c6134c486d7ae1",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PIT2K/PIT-2K(9)_Z_v3-0E.xsd"
+  },
+  "PIT_B(23)_Z36X_v1-0E.xsd": {
+    "sha256": "82fc0b83a1b243e364aee8a301c47a5b227d4869013038a7975fb77e014ba1ee",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITB36X/PIT_B(23)_Z36X_v1-0E.xsd"
+  },
+  "PIT_B(23)_Z36_v1-0E.xsd": {
+    "sha256": "349236e5389d4d57e765ebf562c1cb4a20363b37ed637e7f72004d40030b6ff0",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITB36/PIT_B(23)_Z36_v1-0E.xsd"
+  },
+  "PIT_BR(7)_Z36X_v2-0E.xsd": {
+    "sha256": "21af5001df8186e223375777ee5c406a47265cf34c6670f3aa9d2bdfe85ef07d",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITBR36X/PIT_BR(7)_Z36X_v2-0E.xsd"
+  },
+  "PIT_BR(7)_Z36_v2-0E.xsd": {
+    "sha256": "58df806a37321c9b31bb7454db3564a8919dfdd718ac41e64dcbfd100ac1f320",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITBR36/PIT_BR(7)_Z36_v2-0E.xsd"
+  },
+  "PIT_D(31)_Z_v2-0E.xsd": {
+    "sha256": "54b2a4122e9f92e8f1e032ca649b5b94bdff6e862ff98e018c1e7044d6fee164",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITD/PIT_D(31)_Z_v2-0E.xsd"
+  },
+  "PIT_DS(6)_Z36L_v3-0E.xsd": {
+    "sha256": "83f7866bc5baec632572df8219138298ff8832d15065841b003a0bf235c17d63",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITDS36L/PIT_DS(6)_Z36L_v3-0E.xsd"
+  },
+  "PIT_DS(6)_Z36_v3-0E.xsd": {
+    "sha256": "a2b623be5ef089da44d6329d87094f917d65a67a1f2551779ab5979eccf8d759",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITDS36/PIT_DS(6)_Z36_v3-0E.xsd"
+  },
+  "PIT_IP(5)_Z36X_v2-0E.xsd": {
+    "sha256": "353f6c94e218b9e104187f664994c7d5c79a12f1585494e9de78fa091b5f5ea4",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITIP36X/PIT_IP(5)_Z36X_v2-0E.xsd"
+  },
+  "PIT_IP(5)_Z36_v2-0E.xsd": {
+    "sha256": "0b68b87a79025e2fd9cb20f3b7f6e14efbc3bcbf188d009c82e200cfa047fbe0",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITIP36/PIT_IP(5)_Z36_v2-0E.xsd"
+  },
+  "PIT_M(10)_Z_v2-0E.xsd": {
+    "sha256": "d948ce696e69ffc1bb1c31726210144d4a70c3a2734e2c5bb4c71d38119e4814",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITM/PIT_M(10)_Z_v2-0E.xsd"
+  },
+  "PIT_MIT(2)_Z36X_v6-0E.xsd": {
+    "sha256": "a08f32da2ab2022136abc987223fef52993f155aa181c3574dbb8394a598095e",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITMIT36X/PIT_MIT(2)_Z36X_v6-0E.xsd"
+  },
+  "PIT_MIT(2)_Z36_v6-0E.xsd": {
+    "sha256": "a3daa39bcc5bd48d798128f1e0db9458ad9fbf0eaecd68903f4c2eb46d92a931",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITMIT36/PIT_MIT(2)_Z36_v6-0E.xsd"
+  },
+  "PIT_NZI(1)_Z36X_v6-0E.xsd": {
+    "sha256": "dc45bfcb71803e61f3eba8d5e92d1a1ea9ea2a50f907eed6ae666c1d8fff8267",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITNZI36X/PIT_NZI(1)_Z36X_v6-0E.xsd"
+  },
+  "PIT_NZI(1)_Z36_v6-0E.xsd": {
+    "sha256": "93fde2feb524e192a69fdf5dc5022f79a97bfef0aea94e711de6467285928903",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITNZI36/PIT_NZI(1)_Z36_v6-0E.xsd"
+  },
+  "PIT_O(31)_Z28_v1-0E.xsd": {
+    "sha256": "2d5090dff719b4701a89483d6248c2275abb713984e969ccd0a8a167984b7300",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/24/eD/PITO28/PIT_O(31)_Z28_v1-0E.xsd"
+  },
+  "PIT_O(31)_Z36LX_v1-0E.xsd": {
+    "sha256": "0c81d9747bb4928730a2ee2d3ce2cf7af4ba43d7bdf5f5697a8507a7f279a591",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/24/eD/PITO36LX/PIT_O(31)_Z36LX_v1-0E.xsd"
+  },
+  "PIT_O(31)_Z3X_v1-0E.xsd": {
+    "sha256": "6d23de3b64945d4e5c36e02a1df3e8229b586467d453b0a0076cac0dd41717cf",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/24/eD/PITO3X/PIT_O(31)_Z3X_v1-0E.xsd"
+  },
+  "PIT_PM(1)_Z36X_v6-0E.xsd": {
+    "sha256": "1dff94cab8af9327d2e2c2663b60f94581c662a71b47d11d257aab2695f6b155",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITPM36X/PIT_PM(1)_Z36X_v6-0E.xsd"
+  },
+  "PIT_PM(1)_Z36_v6-0E.xsd": {
+    "sha256": "6f7b169db64a9460af7b1a3e08d171b514ac18d7039cca1f78c5a21cb1321ca4",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITPM36/PIT_PM(1)_Z36_v6-0E.xsd"
+  },
+  "PIT_SE(5)_Z36X_v1-0E.xsd": {
+    "sha256": "29082d63dd4f1e50d7fab31a0b3a415b6d66f01baa35dce946a792bcc4edb2be",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITSE36X/PIT_SE(5)_Z36X_v1-0E.xsd"
+  },
+  "PIT_SE(5)_Z36_v1-0E.xsd": {
+    "sha256": "5ca1ece4afd7815f64b24be4882f67f04cba6f3697e4fc5f8de8f9055a427a5a",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITSE36/PIT_SE(5)_Z36_v1-0E.xsd"
+  },
+  "PIT_WOT(1)_Z_v2-0E.xsd": {
+    "sha256": "70b7dc068ed258b4a275812b59c616a19fa633c33acf36a2fa06d5a5102a852c",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITWOT/PIT_WOT(1)_Z_v2-0E.xsd"
+  },
+  "PIT_Z(11)_Z36LX_v3-0E.xsd": {
+    "sha256": "7673a585ddf3db6dc139c67fc1f51c895e730caad075b73da22d9ba14f1766f6",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITZ36LX/PIT_Z(11)_Z36LX_v3-0E.xsd"
+  },
+  "PIT_Z(11)_Z36_v3-0E.xsd": {
+    "sha256": "d8d1b815ecc678565abab5609a43acfec41dd58a8f370c62067d9f34c5e6b6eb",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITZ36/PIT_Z(11)_Z36_v3-0E.xsd"
+  },
+  "PIT_ZG(8)_Z36LX_v2-0E.xsd": {
+    "sha256": "ae6930b1c866591b7657be9b3ec8784b67054959b3c4bafd2b9d1413d392900a",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITZG36LX/PIT_ZG(8)_Z36LX_v2-0E.xsd"
+  },
+  "PIT_ZG(8)_Z36_v2-0E.xsd": {
+    "sha256": "7cc1e9bf75f6668619985ea31af2f3e036e23fc18782f936da3edc34b638dde9",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/08/27/eD/PITZG36/PIT_ZG(8)_Z36_v2-0E.xsd"
+  },
+  "SSE-R(5)_Z_v12-0E.xsd": {
+    "sha256": "d5c00ac74811841368a30161d0aa5bd61c049c7304906a83ce1e2671889e9884",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/09/10/eD/SSER/SSE-R(5)_Z_v12-0E.xsd"
+  },
+  "SSE-R_A(3)_Z_v11-0E.xsd": {
+    "sha256": "4cf729ffdd4abe2d5a6fd9a857318073eb98bf6ae696e91402932a7418c788a8",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/09/10/eD/SSERA/SSE-R_A(3)_Z_v11-0E.xsd"
+  },
+  "SSE_A(2)_Z_v11-0E.xsd": {
+    "sha256": "0307ff7e66353ae1ef3b2ad0814789a9437e217a69190e5b81ed99d24c3fecdd",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2026/09/10/eD/SSEA/SSE_A(2)_Z_v11-0E.xsd"
+  },
+  "StrukturyDanych_v12-0E.xsd": {
+    "sha256": "01c45f7515f46cfa9bec843feef1409c126af3bee4d4e25f0325ae6323a9d512",
+    "url": "https://crd.gov.pl/xml/schematy/dziedzinowe/mf/2022/09/13/eD/DefinicjeTypy/StrukturyDanych_v12-0E.xsd"
+  },
+  "kedu.xsd": {
+    "sha256": "7f853a09c26a5a5d35f03e2eaa310de70a0a21efa7740d9be27e718741bbbaf5",
+    "url": "https://www.zus.pl/documents/493361/13983870/Wersja+elektroniczna+schematu+KEDU+dla+specyfikacji+w+wersji+2.27+Plik+do+pobrania+w+wersji+XSD+%5B92+KB%5D+-+wa%C5%BCny+od+25.04..2026+r..xsd/197b27e0-9975-11a4-f0dc-0eca51672eb2?t=1776061966148"
+  },
+  "new28.xsd": {
+    "sha256": "ab3f294489360ce4b7a251542083b75161109018bf4a24e67ee1a6dffa5c1c33",
+    "url": "https://crd.gov.pl/wzor/2026/09/14/14369/schemat.xsd"
+  },
+  "new36.xsd": {
+    "sha256": "58eebf4c94caefe20409d7e56ba58fd8207e852e0f5a8918fb12e7476f85ee25",
+    "url": "https://crd.gov.pl/wzor/2026/10/13/14405/schemat.xsd"
+  },
+  "new36l.xsd": {
+    "sha256": "7a59d2892d4839ea13356eaab1e6b3b4a4924cd30db0db834e4ba9b0f3f4bfc2",
+    "url": "https://crd.gov.pl/wzor/2026/09/17/14379/schemat.xsd"
+  },
+  "xmldsig-core-schema.xsd": {
+    "sha256": "d102ad3df7664c307e0c2c776ba4a90513b1969974d8a940bae1a77f9f21e15d",
+    "url": "https://www.w3.org/TR/xmldsig-core/xmldsig-core-schema.xsd"
+  }
+}

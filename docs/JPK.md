@@ -2,7 +2,7 @@
 
 ## Zakładka Rozlicz VAT
 
-Wybierz firmę, miesiąc od lutego 2026 r. i właściwy tryb na stronie `/jpk`. Podgląd obejmuje bieżący miesiąc, pobranie jest dostępne po jego zakończeniu według czasu polskiego. Moduł przygotowuje XML do weryfikacji dla czynnego podatnika VAT. Nie ustala prawa do rozliczenia kwartalnego. Nie podpisuje i nie wysyła dokumentów. Potwierdzeniem złożenia jest UPO uzyskane po wysyłce.
+Wybierz firmę, miesiąc od lutego 2026 r. i właściwy tryb na stronie `/jpk`. Podgląd obejmuje bieżący miesiąc, pobranie jest dostępne po jego zakończeniu według czasu polskiego. Moduł przygotowuje XML do weryfikacji dla czynnego podatnika VAT. Nie ustala prawa do rozliczenia kwartalnego. Pobranie XML nie podpisuje i nie wysyła dokumentów. Osobna [bramka MF](ROZLICZENIA-JDG.md) jest domyślnie wyłączona. Potwierdzeniem złożenia jest UPO uzyskane po wysyłce.
 
 | Wybór | Ewidencja | Deklaracja |
 | --- | --- | --- |
