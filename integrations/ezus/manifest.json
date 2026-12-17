@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FakturaProsto • odczyt eZUS",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minimum_chrome_version": "106",
   "description": "Przenosi saldo i widoczną listę wpłat z otwartej karty eZUS do wybranej karty FakturaProsto.",
   "permissions": ["activeTab", "scripting", "storage"],

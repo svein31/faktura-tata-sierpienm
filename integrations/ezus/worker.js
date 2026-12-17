@@ -10,7 +10,9 @@ async function clear(p) {
 function allowed(u, app) {
   const url = new URL(u);
   return app
-    ? url.origin === "https://fakturaprosto.pl" && /^\/tax-estimate\/?$/.test(url.pathname)
+    ? url.origin === "https://fakturaprosto.pl" &&
+        url.searchParams.get("ezus") === "podglad" &&
+        /^\/tax-estimate\/?$/.test(url.pathname)
     : url.origin === "https://www.zus.pl" && /^\/(?:ezus|portal)(?:\/|$)/i.test(url.pathname);
 }
 async function handle(m, s) {

@@ -97,7 +97,7 @@ test("eZUS • tylko sparowane dokumenty, bez utrwalania salda, rozłączenie i 
     },
   };
   vm.runInNewContext(fs.readFileSync(ext + "/worker.js", "utf8"), context);
-  const fp = "https://fakturaprosto.pl/tax-estimate",
+  const fp = "https://fakturaprosto.pl/tax-estimate?ezus=podglad",
     zus = "https://www.zus.pl/portal/payer";
   const run = (type, url, tab, doc = "primary", body = null) =>
     new Promise((resolve) =>
@@ -108,6 +108,7 @@ test("eZUS • tylko sparowane dokumenty, bez utrwalania salda, rozłączenie i 
       ),
     );
   assert.equal(await run("start", "https://example.org/tax-estimate", 1), null);
+  assert.equal(await run("start", fp.split("?")[0], 1), null);
   assert.ok(await run("start", fp, 1));
   assert.equal(await run("attach", "https://www.zus.pl.example.org/portal", 2), null);
   assert.equal((await run("attach", zus, 2)).nip, nip);
@@ -124,4 +125,13 @@ test("eZUS • tylko sparowane dokumenty, bez utrwalania salda, rozłączenie i 
   now = 600001;
   assert.equal(await run("update", zus, 2), null);
   assert.deepEqual(Object.keys(session), []);
+});
+
+test("eZUS • nietypowa kwota blokuje podgląd bez obcinania wartości", () => {
+  for (const large of ["999 000 000,00", "1 000 000,00", "1000000.00"]) {
+    assert.throws(() => read(txt.replace("51,36", large), nip), /mln/);
+    assert.throws(() => read(txt.replace("2 359,30", large), nip), /mln/);
+  }
+  assert.throws(() => read(txt.replace("2 359,30", "999 000,00"), nip), /Suma/);
+  assert.equal(read(txt.replace("51,36", "999 999,99"), nip).credit, 99999999);
 });

@@ -1,5 +1,5 @@
 (async () => {
-  const retry = { note: "Najpierw połącz otwarty formularz DRA w FakturaProsto.", active: false };
+  const retry = { note: "Najpierw połącz kartę „Saldo eZUS · tylko odczyt” w FakturaProsto.", active: false };
   if (location.origin !== "https://www.zus.pl" || !/^\/(ezus|portal)(\/|$)/i.test(location.pathname)) return retry;
   function pageReady() {
     return (

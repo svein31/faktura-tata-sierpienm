@@ -340,6 +340,10 @@ export function TaxDocuments(props: Props) {
       </h2>
       <p className={muted}>Wybierz dokument. Pobranie XML nie podpisuje go ani nie wysyła.</p>
       <div className="flex flex-wrap items-center gap-2">
+        <a className="inline-flex items-center gap-1 rounded-lg border px-3 py-2 font-medium text-primary hover:bg-muted"
+          href="/tax-estimate?ezus=podglad" target="_blank" rel="noopener noreferrer">
+          Saldo eZUS · tylko odczyt <ArrowUpRight size={16} />
+        </a>
         {["ZUS DRA", "PIT roczny"].map((label) => (
           <Button
             key={label}

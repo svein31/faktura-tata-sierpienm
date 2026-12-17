@@ -2,6 +2,12 @@
 
 ## Lokalny odczyt dla płatnika
 
+Ekran aplikacji `/tax-estimate?ezus=podglad` pokazuje wybraną firmę. Brak formularzy,
+wysyłki i płatności w tym widoku. W zwykłej prognozie otwiera go link „Saldo eZUS · tylko odczyt”.
+Polecenie `npm run build` tworzy ZIP z zamkniętej listy plików. Dodatek 0.2.0
+obsługuje tylko ekran odczytu. Od 1 mln zł dla kwoty lub sumy strony odmawia
+wyświetlenia wartości. Ten próg nie dotyczy innych modułów ani urzędowego portalu.
+
 Instrukcja w [INSTRUKCJA.txt](ezus/INSTRUKCJA.txt). Rozszerzenie MV3 w katalogu
 `ezus` działa oddzielnie od wdrożenia Next.js. Brak trwałych uprawnień do hostów.
 Wzorzec widoku pochodzi z [pomocy ZUS](https://www.zus.pl/portal/pomoc/kpl0009.html).
@@ -15,7 +21,7 @@ strony. Podział na fundusze wymaga osobnego źródła.
 
 - `node --test scripts/tests/ezus.test.cjs` sprawdza parser, zgodność firmy i czas upoważnienia.
 - Po zbudowaniu aplikacji `node scripts/assistant-browser.mjs --ezus` używa izolowanej bazy,
-  fragmentu ekranu DRA aplikacji, imitacji interfejsów rozszerzenia i przykładowego portalu.
+  ekranu podglądu aplikacji, imitacji interfejsów rozszerzenia i przykładowego portalu.
 - Test ręczny powinien objąć pusty okres, widoczne wpłaty, paginację, zmianę firmy,
   wylogowanie i rozłączenie. Porównaj dzień salda oraz każdą kwotę z portalem.
   W razie niezgodności przerwij odczyt. Nie wykonuj wpłat ani wysyłek.

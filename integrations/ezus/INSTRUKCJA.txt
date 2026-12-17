@@ -1,4 +1,4 @@
-FakturaProsto • odczyt eZUS 0.1.0
+FakturaProsto • odczyt eZUS 0.2.0
 Wersja do testów. Nie sprawdzono na koncie płatnika. To niezależny dodatek,
 bez autoryzacji ZUS. Nie składa dokumentów i nie zleca płatności.
 
@@ -10,7 +10,7 @@ Instalacja lokalna w Chrome na komputerze
 
 Odczyt w dwóch kartach na tym samym profilu
 
-1. Na https://fakturaprosto.pl/tax-estimate wybierz firmę, otwórz ZUS DRA
+1. Na https://fakturaprosto.pl/tax-estimate?ezus=podglad wybierz firmę
    i sprawdź NIP. Kliknij ikonę dodatku i „Połącz tę kartę na 10 minut”.
 2. Pozostaw tę kartę otwartą. Użyj „Przejdź do eZUS” w osobnej karcie.
    Zaloguj się wyłącznie w oficjalnym serwisie. Wybierz właściwego płatnika,
@@ -25,7 +25,14 @@ Odczyt w dwóch kartach na tym samym profilu
    strony lub zmianie firmy ponów połączenie. „Rozłącz” usuwa podgląd.
 5. Gdy skończysz, możesz usunąć rozszerzenie w chrome://extensions.
 
+Testuj tylko podgląd. W zewnętrznym portalu ZUS przycisk „Zapłać” może
+rozpocząć rzeczywistą płatność. Nie używaj go, nie podpisuj i nie wysyłaj
+żadnych dokumentów. Ta wersja działa tylko na ekranie „Tylko odczyt”.
+
 Granice odczytu
+
+• Kwota lub suma wpłat z jednej strony od miliona złotych wstrzymuje podgląd.
+  To zabezpieczenie wyświetlania danych w dodatku, nie limit podatkowy.
 
 • Rozpoznawany jest tylko wskazany widok na www.zus.pl w /portal lub /ezus.
   Układ, adres, osadzona ramka lub ukryty numer rachunku mogą uniemożliwić

@@ -1,14 +1,20 @@
 (async () => {
-  const error = { active: false, note: "Wybierz firmę, rozwiń ZUS DRA i sprawdź NIP firmy." };
+  const error = { active: false, note: "Wybierz firmę, otwórz „Saldo eZUS · tylko odczyt” i sprawdź NIP firmy." };
   function selected() {
-    if (location.origin !== "https://fakturaprosto.pl" || !/^\/tax-estimate\/?$/.test(location.pathname)) return;
-    const headings = [...document.querySelectorAll("h3")].filter(
-      (h) => h.getClientRects().length && /^ZUS DRA\s*·\s*KEDU/.test(h.innerText.trim()),
+    if (
+      location.origin !== "https://fakturaprosto.pl" ||
+      !/^\/tax-estimate\/?$/.test(location.pathname) ||
+      new URLSearchParams(location.search).get("ezus") !== "podglad"
+    )
+      return;
+    const headings = [...document.querySelectorAll("h2[data-ezus-payer]")].filter(
+      (h) => h.getClientRects().length,
     );
     if (headings.length !== 1) return;
     const h = headings[0],
-      txt = h.nextElementSibling?.innerText || "";
-    const nip = txt.match(/·\s*NIP\s+([0-9 -]+)\s*·/)?.[1].replace(/\D/g, "");
+      txt = h.nextElementSibling?.innerText || "",
+      nip = h.dataset.ezusPayer;
+    if (!txt.startsWith("NIP " + nip + " ·")) return;
     if (
       !nip ||
       !/^\d{10}$/.test(nip) ||
@@ -67,7 +73,7 @@
     );
     const dl = make("dl", "", info);
     for (const [label, v] of [
-      ["Do zapłaty bez odsetek", data.due],
+      ["Zadłużenie bez odsetek", data.due],
       ["Nadpłata", data.credit],
     ]) {
       const div = make("div", "", dl);
@@ -92,7 +98,7 @@
     }
     make(
       "small",
-      "Podgląd tylko bieżącej strony tabeli. Zmiana strony zastępuje listę. Kwoty nie zmieniają odliczeń PIT. Uzupełnij podział w sekcji „Wpłaty ZUS”. Rozłączenie o " +
+      "Podgląd tylko bieżącej strony tabeli. Zmiana strony zastępuje listę. Kwoty nie są księgowane. Ten widok nie umożliwia płatności ani złożenia DRA. Rozłączenie o " +
         limit +
         ".",
       info,
@@ -100,7 +106,9 @@
   }
   function valid() {
     const a = selected();
-    return host.isConnected && a?.h === target.h && a.txt === target.txt && Date.now() < p.until;
+    return (
+      host.isConnected && a?.h === target.h && a.nip === target.nip && a.txt === target.txt && Date.now() < p.until
+    );
   }
   function close() {
     clearInterval(timer);

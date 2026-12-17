@@ -40,6 +40,9 @@ globalThis.fpRead = function read(text, expected) {
   function cents(v) {
     const c = Number(v.replace(/\D/g, ""));
     if (!Number.isSafeInteger(c) || c > 999999999999) fail(wrong);
+    // Conservative display guard for a small-business preview, never a tax rule.
+    if (c >= 100_000_000)
+      fail("Wartość co najmniej 1 mln zł. Podgląd wstrzymany. Sprawdź dane bezpośrednio w eZUS.");
     return c;
   }
   const current = t.split(/Saldo bieżące na dzień\s*:?\s*/i);
@@ -72,6 +75,8 @@ globalThis.fpRead = function read(text, expected) {
       fail("Nie udało się potwierdzić kwot w każdym wierszu. Sprawdź tabelę w eZUS.");
     return { date: day(m[1]), amount: cents(value[1]) };
   });
+  if (rows.reduce((sum, r) => sum + r.amount, 0) >= 100_000_000)
+    fail("Suma wpłat na stronie wynosi co najmniej 1 mln zł. Sprawdź ją bezpośrednio w eZUS.");
   return { asof, due: cents(values[1]), credit: cents(values[2]), rows };
 };
 if (typeof module !== "undefined") module.exports = globalThis.fpRead;

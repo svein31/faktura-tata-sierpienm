@@ -10,19 +10,22 @@ stop.onclick = async () => {
 async function init() {
   const [tab] = await chrome.tabs.query({ currentWindow: true, active: true });
   const url = new URL(tab?.url || "about:blank");
-  const app = url.origin === "https://fakturaprosto.pl" && /^\/tax-estimate\/?$/.test(url.pathname);
+  const app =
+    url.origin === "https://fakturaprosto.pl" &&
+    url.searchParams.get("ezus") === "podglad" &&
+    /^\/tax-estimate\/?$/.test(url.pathname);
   const zus = url.origin === "https://www.zus.pl" && /^\/(?:ezus|portal)(?:\/|$)/i.test(url.pathname);
   const session = await message("status");
   stop.hidden = !session;
   if (!app && (!zus || !session)) {
     note.textContent = session
       ? "Przejdź do portalu eZUS i wybierz Składki i salda → Należne składki i wpłaty → Ogółem."
-      : "Otwórz fakturaprosto.pl → PIT, ZUS i CIT → ZUS DRA. Na tej karcie kliknij ikonę dodatku.";
+      : "Otwórz fakturaprosto.pl → PIT, ZUS i CIT → Saldo eZUS · tylko odczyt. Na tej karcie kliknij ikonę dodatku.";
     return;
   }
   title.textContent = app ? "1. Wybierz kartę firmy" : "2. Zezwól na odczyt";
   note.textContent = app
-    ? "Otwórz formularz ZUS DRA. Kliknij poniżej, a następnie „Przejdź do eZUS”. Po zalogowaniu otwórz Ogółem i ponownie kliknij ikonę dodatku."
+    ? "Sprawdź NIP firmy. Kliknij poniżej, a następnie „Przejdź do eZUS”. Po zalogowaniu otwórz Ogółem i ponownie kliknij ikonę dodatku."
     : "Przez maksymalnie 10 minut dodatek odczyta widoczne saldo i wpłaty z zakładki Ogółem dla NIP " +
       session.nip +
       " i pokaże je w wybranej karcie FakturaProsto.";
