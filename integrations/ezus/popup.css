@@ -1,0 +1,41 @@
+body {
+  background: #161c28;
+  color: #f5f8ff;
+  width: 305px;
+  padding: 20px;
+  margin: 0;
+  font: 14px/1.5 system-ui;
+}
+header {
+  color: #88dfc7;
+  font-weight: 650;
+}
+h1 {
+  font-size: 20px;
+  margin: 12px 0;
+}
+p {
+  margin: 8px 0 16px;
+}
+button {
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: #a4d8ff;
+  color: #101f36;
+  font: 600 14px system-ui;
+  padding: 12px;
+  cursor: pointer;
+}
+#stop {
+  background: #28374d;
+  color: white;
+  margin-top: 8px;
+}
+footer {
+  margin-top: 16px;
+  border-top: 1px solid #39475a;
+  padding-top: 12px;
+  color: #b5c3d8;
+  font-size: 12px;
+}

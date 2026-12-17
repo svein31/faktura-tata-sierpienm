@@ -187,7 +187,10 @@ try {
 
   const companyId = company.id,
     month = date.slice(0, 7);
-  if(process.argv.includes("--filings")){
+  if(process.argv.includes("--ezus")){
+    const {checkEzus}=await import("./ezus-browser.mjs")
+    await checkEzus({page,errors})
+  }else if(process.argv.includes("--filings")){
     const {checkFilings}=await import("./filing-browser.mjs")
     await checkFilings({page,errors})
   }else if(process.argv.includes("--workflows")){

@@ -1,0 +1,40 @@
+FakturaProsto • odczyt eZUS 0.1.0
+Wersja do testów. Nie sprawdzono na koncie płatnika. To niezależny dodatek,
+bez autoryzacji ZUS. Nie składa dokumentów i nie zleca płatności.
+
+Instalacja lokalna w Chrome na komputerze
+
+1. Rozpakuj ZIP do osobnego folderu. Otwórz chrome://extensions
+2. Włącz tryb programisty. Kliknij „Załaduj rozpakowane” i wybierz folder
+   z manifest.json. Dodatek znajdziesz pod ikoną rozszerzeń w przeglądarce.
+
+Odczyt w dwóch kartach na tym samym profilu
+
+1. Na https://fakturaprosto.pl/tax-estimate wybierz firmę, otwórz ZUS DRA
+   i sprawdź NIP. Kliknij ikonę dodatku i „Połącz tę kartę na 10 minut”.
+2. Pozostaw tę kartę otwartą. Użyj „Przejdź do eZUS” w osobnej karcie.
+   Zaloguj się wyłącznie w oficjalnym serwisie. Wybierz właściwego płatnika,
+   następnie Składki i salda → Należne składki i wpłaty → Ogółem.
+   Poczekaj, aż zobaczysz numer rachunku składkowego, bieżące saldo i wpłaty.
+3. Na otwartej karcie ZUS kliknij dodatek i „Zezwalam na odczyt z tej karty”.
+   Wróć do FakturaProsto. Porównaj dzień salda, zadłużenie bez odsetek,
+   nadpłatę, daty i kwoty z portalem. W razie różnic rozłącz dodatek.
+4. Jeśli zmienisz stronę tabeli w eZUS, nowy widok zastąpi poprzedni.
+   Dodatek sprawdza widoczny tekst co ok. 3 sekundy, gdy przeglądarka
+   pozwala. Nie odświeża danych na serwerze ZUS. Po pełnym przeładowaniu
+   strony lub zmianie firmy ponów połączenie. „Rozłącz” usuwa podgląd.
+5. Gdy skończysz, możesz usunąć rozszerzenie w chrome://extensions.
+
+Granice odczytu
+
+• Rozpoznawany jest tylko wskazany widok na www.zus.pl w /portal lub /ezus.
+  Układ, adres, osadzona ramka lub ukryty numer rachunku mogą uniemożliwić
+  odczyt. Dodatek wymaga rachunku z poprawną sumą kontrolną i NIP firmy
+  na końcu. Nie zmieniaj danych, żeby wymusić odczyt.
+• Kwoty to podgląd bieżącej strony. Nie sumuj ich ponownie z wpłatami,
+  które już wprowadzono. Kwota łączna nie wskazuje podziału na składki.
+  Podgląd nie zmienia PIT, DRA ani rozrachunków i nie pobiera całej historii.
+• Sesja trwa do 10 minut od połączenia pierwszej karty. Dodatek przetwarza
+  widoczny tekst obu widoków lokalnie, przekazuje między kartami tylko dane
+  potrzebne do podglądu i nie zapisuje kwot w bazie. Nie potrzebuje hasła,
+  kodu logowania ani plików cookie. Nie udostępniaj nikomu danych logowania.
