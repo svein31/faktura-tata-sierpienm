@@ -95,7 +95,7 @@ try {
       address: { country: "PL" },
     },
   });
-  const date = new Date(Date.now() - 86400000 * 10).toISOString().slice(0, 10);
+  const date = process.argv.includes("--filings") ? "2026-09-10" : new Date(Date.now() - 86400000 * 10).toISOString().slice(0, 10);
   const portalToken = randomBytes(32).toString("base64url");
   const mailSecret = randomBytes(32).toString("hex");
   env.FP_INBOXES = JSON.stringify({
@@ -187,7 +187,10 @@ try {
 
   const companyId = company.id,
     month = date.slice(0, 7);
-  if(process.argv.includes("--workflows")){
+  if(process.argv.includes("--filings")){
+    const {checkFilings}=await import("./filing-browser.mjs")
+    await checkFilings({page,errors})
+  }else if(process.argv.includes("--workflows")){
     const {checkWorkflows}=await import("./workflow-checks.mjs")
     await checkWorkflows({api,base,context,owner,other,companyId,company,password,page,db,errors})
   }else{

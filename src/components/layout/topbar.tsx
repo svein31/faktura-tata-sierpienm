@@ -54,6 +54,17 @@ const ROLE_DISPLAY: Record<string, { label: string; badgeClass: string }> = {
 
 export function Topbar({ onMenu }: { onMenu: () => void }) {
   const pathname = usePathname();
+  // Server and browser can be on opposite sides of midnight during hydration.
+  const [calendarLabel, setCalendarLabel] = React.useState("");
+  React.useEffect(() => {
+    const formatter = new Intl.DateTimeFormat("pl-PL", {
+      weekday: "long", timeZone: "Europe/Warsaw", day: "numeric", month: "long",
+    });
+    const update = () => setCalendarLabel(formatter.format(new Date()));
+    update();
+    const timer = window.setInterval(update, 60000);
+    return () => window.clearInterval(timer);
+  }, []);
   const router = useRouter();
   const user = useSessionUser();
   const toast = useToast();
@@ -136,12 +147,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
             {title}
           </p>
           <p className="hidden text-xs text-muted-foreground sm:block">
-            {new Date().toLocaleDateString("pl-PL", {
-              weekday: "long",
-              timeZone: "Europe/Warsaw",
-              day: "numeric",
-              month: "long",
-            })}
+            {calendarLabel}
           </p>
         </div>
 

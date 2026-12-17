@@ -1,4 +1,6 @@
 "use client";
+import { warsawDate } from "@/lib/scheduling";
+import { TaxDocuments } from "@/components/accountant/tax-documents";
 import Link from "next/link";
 import {useSessionUser} from "@/lib/session-context";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -209,12 +211,13 @@ function Payments({ period, paid, update }: { period: string; paid: Paid[]; upda
 export default function TaxEstimatePage() {
   const uid=useSessionUser().id;
   const companyId = useAppStore((s) => s.selectedCompanyId);
-  const [period, setPeriod] = useState(new Date().toISOString().slice(0, 7));
+  const [period, setPeriod] = useState("");
   const [mode, setMode] = useState<Scenario["mode"]>("skala");
   useEffect(() => {
     const q = new URLSearchParams(location.search);
     const requested = q.get("month") || "";
     if (validPeriod.test(requested)) setPeriod(requested);
+    else setPeriod((prev) => prev || warsawDate().slice(0, 7));
     let tax=q.get("mode");
     if(!tax)try{tax=JSON.parse(localStorage.getItem("fp:setup:"+uid+":"+companyId)||"{}").tax}catch{}
     setMode("skala");
@@ -468,6 +471,7 @@ function Report({ companyId, period, mode }: { companyId: string; period: string
         </span>
         <strong className="break-all text-xl">{money(data.total)}</strong>
       </div>
+      {!cit && <TaxDocuments companyId={companyId} book={book} scenario={s} />}
       {!cit && <Compare book={book} scenario={s}/>}
       {!cit && <Payments period={period} paid={s.paid} update={(paid) => change({ paid })} />}
       <Card className="min-w-0 space-y-3 p-4">

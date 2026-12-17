@@ -209,7 +209,7 @@ export async function GET(req: Request) {
       makeLedger(input, nbpLookup()),
       mode === "cit" ? { status: "archive" as const, source: "", params: getYearParams(year) } : publicRates(year),
     ]);
-    const book: Book = { period, company: company.companyName, entries, sheet, scans };
+    const book: Book = { period, company: company.companyName, nip: company.nip, entries, sheet, scans };
     if (q.get("view") === "book") return json(book);
     const s: Scenario = {
       ...defaults(),

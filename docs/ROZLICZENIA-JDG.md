@@ -1,0 +1,44 @@
+# Kontrola PIT, ZUS DRA i JPK
+
+## Pierwsza próba bez wysyłki
+
+1. Wybierz własną firmę i zamknięty miesiąc 2026 r., np. listopad. W zakładce PIT, ZUS i CIT sprawdź formę opodatkowania, składki, kwoty zapłacone oraz źródło stawek. Konto eZUS pozostaje po stronie płatnika.
+2. Uzgodnij przychody, koszty, faktury KSeF i OCR oraz ręczne korekty z ewidencją. Wpisz faktyczny dochód za poprzedni miesiąc, jeśli wyliczenie wymaga korekty. Formularz może pokazać wartości częściowe. Otwarte skany i niewyjaśnione dokumenty zatrzymują pobieranie XML.
+3. W sekcji **Dokumenty do sprawdzenia** wybierz **ZUS DRA**. Sprawdź tytuł ubezpieczenia, dane identyfikacyjne i poszczególne składki. Pobierz XML. W aktualnym programie Płatnik z obsługą KEDU 5.7 zweryfikuj import i porównaj pola ze znanym rozliczeniem w oddzielnej bazie testowej. Zakończ próbę przed podpisem i wysyłką. Nie importuj ponownie zamkniętego rozliczenia do bazy produkcyjnej.
+4. Wybierz **JPK VAT**. Sprawdź miesiąc, tryb, rejestry i kwotę przeniesioną. Porównaj eksport z [instrukcją JPK](JPK.md). Skorzystaj z narzędzi MF do kontroli dokumentu.
+5. Wybierz grudzień 2026 i **PIT roczny**. Sprawdź podsumowanie, odliczenia oraz zaliczki. Przed końcem roku działa podgląd. Od 1 stycznia 2027 możliwy jest eksport za 2026. Potwierdź wtedy aktualność formularza, załączników i rozliczenia w MF. Starszy szkic CSV nadal służy wyłącznie do uzgodnień.
+
+Sam eksport nie inicjuje wysyłki. Dane osobowe wpisane w panelu eksportu pozostają w tej karcie do pobrania pliku lub zamknięcia formularza. Przed pobraniem aplikacja ponownie pobiera dane księgowe, bez dołączania danych formularza. Zmiana firmy, okresu lub założeń czyści formularz. XML zawiera dane osobowe i wymaga ochrony. Nie umieszczaj rzeczywistych dokumentów w zgłoszeniach, logach ani repozytorium.
+
+## Granice obsługi
+
+- DRA 01 za siebie, pełny miesiąc, standardowa podstawa i jeden tytuł 05 10 00, 05 70 00 lub 05 40 00. Ryczałt według bieżących przychodów. Poza zakresem są m.in. kwiecień z rozliczeniem rocznym, Mały ZUS Plus, wakacje składkowe, zbieg tytułów, pracownicy, zasiłki, przekroczenie limitu rocznego i korekty. Dane konta, uprawnienia, saldo i historia ZUS nie są pobierane.
+- PIT-36(32) i PIT-36L(21) z PIT/B(23) albo PIT-28(28) z jedną stawką działalności od 3 do 17 procent. Pierwsze indywidualne zeznanie z jednej krajowej JDG za 2026, zwykłe miesięczne zaliczki, bez innych źródeł, dodatkowych ulg, zwolnień, odliczeń strat z ubiegłych lat, różnic remanentowych i rozliczeń zagranicznych wymagających dodatkowych pól. Przy ryczałcie koszty nie obniżają podatku. Wpłaty i kwoty należne trzeba potwierdzić oddzielnie. Program nie wykrywa zdarzeń spoza wprowadzonej ewidencji.
+- JPK_V7M(3) lub JPK_V7K(3) zgodnie z ograniczeniami modułu VAT. Nie obejmuje JPK ksiąg rachunkowych ani JPK_PKPIR.
+- Nie wszystkie warunki można ustalić automatycznie. Przed użyciem sprawdź podstawy, kody, klasyfikację faktur, odliczenia i ewentualne wyłączenia z księgową. Zgodność XSD nie potwierdza prawidłowości podatkowej, akceptacji przez urząd ani certyfikacji programu. Nie używaj uproszczonego eksportu przy odstępstwach.
+
+## Bramki MF
+
+Domyślnie wyłączone. Brak konfiguracji nie blokuje pobrań. Osobna funkcja właściciela firmy przekazuje wybrany już podpisany PIT lub plik JPK do serwera aplikacji. Wymaga niedawnego uwierzytelnienia. Samodzielnie zweryfikuj podpis kwalifikowany i umocowanie. Kontrole XML sprawdzają strukturę i powiązanie z firmą, nie weryfikują kryptograficznie podpisu ani łańcucha certyfikatów.
+
+Konfiguracja serwerowa `FP_EDEKLARACJE` to obiekt JSON indeksowany ID firmy. Wartość zawiera `ownerId`, `mode` oraz logiczne `submit` dla PIT i `jpkSubmit` dla JPK. Zacznij od trybu `test` z obiema flagami wyłączonymi. Dotyczy to tylko oddzielnego środowiska używającego danych fikcyjnych. Nie udostępniaj sekretów klientowi. Przed rozważeniem trybu `live` wymagane są oddzielne testy zgodności z bramką i świadoma decyzja właściciela.
+
+- PIT z wewnętrznym lub otaczającym podpisem XAdES, do 1,5 MB. Kontrola identyfikacji, zamkniętego roku 2025 lub 2026, celu i wariantu. Wysyłka po niezależnym podpisaniu i potwierdzeniu dokładnie sprawdzonego pliku.
+- JPK wymaga dodatkowo `jpkCertificate` (publiczny certyfikat szyfrujący MF dla danego środowiska, DER jako Base64), `jpkFingerprint` (niezależnie potwierdzony SHA-256 w hex) i `jpkKey` (odrębny losowy sekret HMAC, minimum 32 znaki). Sprawdź oryginalny XML do 1,5 MB. Podpisz pobrany InitUpload poza aplikacją. Wczytaj podpisane metadane do tej samej karty. Sprawdź okres, środowisko i sumę kontrolną.
+- Historia zawiera metadane, bez dokumentu. Numer referencyjny nie jest potwierdzeniem przyjęcia. Pobierz UPO po statusie 200, sprawdź je niezależnie i zarchiwizuj. W razie przerwania operacji zweryfikuj stan w MF. Ponowne pierwsze zgłoszenie za ten sam okres jest blokowane również po zmianie podpisu. Korekty i ponowienia po odrzuceniu obsłuż w oficjalnym serwisie, po ustaleniu stanu poprzedniego zgłoszenia.
+
+## Powtarzalna kontrola techniczna
+
+Po instalacji zależności wykonaj poniższe polecenia w katalogu repozytorium. Walidator wymaga Pythona 3 z lxml, curl i Node.js. Pierwsze uruchomienie pobiera wyłącznie publiczne schematy ze źródeł podanych w `scripts/schemas/filings.json`. Po sprawdzeniu SHA-256 walidacja odbywa się lokalnie, wyłącznie na danych syntetycznych.
+
+```sh
+node --test scripts/tests/tax-xml.test.cjs scripts/tests/filing-transport.test.cjs
+python3 scripts/check-filing-schemas.py --cache ../filing-xsd
+python3 scripts/check-filing-schemas.py --cache ../filing-xsd --offline
+npm run build
+node scripts/assistant-browser.mjs --filings
+```
+
+[Specyfikacja ZUS](https://www.zus.pl/web/biuletyn-informacji-publicznej/inne/wymagania-dla-oprogramowania-interfejsowego/dokumenty-ubezpieczeniowe) · [formularze ZUS](https://www.zus.pl/pl/wzory-formularzy/firmy/dokumenty-zgloszeniowe-i-rozliczeniowe) · [PIT-28](https://www.gov.pl/web/finanse/pit-28) · [PIT-36](https://www.gov.pl/web/finanse/pit-36) · [PIT-36L](https://www.gov.pl/web/finanse/pit-36l)
+
+W przykładzie w [poradniku DRA](https://www.zus.pl/documents/10182/167567/poradnik%2BZUS%2BDRA.pdf/8b7a1ca0-6145-ae37-d90a-a74871de6ca7#page=19) podsumowanie różni się o grosz od sumy składników. Test za maj używa 1 788,29 + 900,00 + 138,47 = 2 826,76 zł. Kwota 1 926,76 zł bez zdrowotnej odpowiada [tabeli ZUS za 2026](https://www.zus.pl/documents/10182/13364587/Skadki%2Bprzedsibiorcw%2Bw%2B2026%2Broku_DFF.pdf/c8d4e1dc-c80b-91d6-7453-02309976f713#page=5).
