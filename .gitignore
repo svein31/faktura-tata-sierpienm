@@ -18,3 +18,5 @@ prisma/data/
 *.db-journal
 *.sqlite
 *.sqlite3
+
+/public/FakturaProsto-eZUS-*.zip

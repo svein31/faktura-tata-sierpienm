@@ -78,7 +78,9 @@ export function middleware(request: NextRequest) {
   if (!token && !isPublicPath && isAppPath) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
-    loginUrl.searchParams.set("next", pathname);
+    // Keep the read-only destination on login, without forwarding arbitrary parameters.
+    const preview = pathname === "/tax-estimate" && request.nextUrl.searchParams.get("ezus") === "podglad";
+    loginUrl.searchParams.set("next", preview ? "/tax-estimate?ezus=podglad" : pathname);
     return NextResponse.redirect(loginUrl);
   }
 

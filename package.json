@@ -4,8 +4,8 @@
   "private": true,
   "description": "FakturaProsto — wieloużytkownikowe polskie faktury VAT i KSeF 2.0 (Next.js App Router + Prisma/MongoDB)",
   "scripts": {
-    "dev": "next dev",
-    "build": "prisma generate && next build",
+    "dev": "node scripts/package-ezus.cjs && next dev",
+    "build": "node scripts/package-ezus.cjs && prisma generate && next build",
     "start": "node app.js",
     "app:start": "next start",
     "typecheck": "tsc --noEmit",

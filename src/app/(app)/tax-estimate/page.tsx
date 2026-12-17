@@ -1,4 +1,7 @@
 "use client";
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { EzusPreview } from "@/components/accountant/ezus-preview";
 import { warsawDate } from "@/lib/scheduling";
 import { TaxDocuments } from "@/components/accountant/tax-documents";
 import Link from "next/link";
@@ -209,6 +212,15 @@ function Payments({ period, paid, update }: { period: string; paid: Paid[]; upda
 }
 
 export default function TaxEstimatePage() {
+  return <Suspense fallback={<p role="status">Wczytuję widok…</p>}><TaxView /></Suspense>;
+}
+
+function TaxView() {
+  const params = useSearchParams();
+  return params.get("ezus") === "podglad" ? <EzusPreview /> : <Estimate />;
+}
+
+function Estimate() {
   const uid=useSessionUser().id;
   const companyId = useAppStore((s) => s.selectedCompanyId);
   const [period, setPeriod] = useState("");
