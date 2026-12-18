@@ -1,3 +1,4 @@
+import { mfLiveCertificate, mfLiveFingerprint } from "./jpk-mf";
 import { warsawDate } from "../scheduling";
 import {
   constants,
@@ -23,6 +24,7 @@ type Pack = {
   hash: string;
   form: string;
   year: string;
+  payable: string | null;
   expires: number;
   manifest: string;
   cipher: string;
@@ -52,13 +54,17 @@ export function jpkOptions(
       (live && process.env.CONTEXT && process.env.CONTEXT !== "production")
     )
       return;
-    const cert = new X509Certificate(Buffer.from(item.jpkCertificate, "base64"));
+    const encoded = live && item.jpkCertificate === "MF-2025" ? mfLiveCertificate : item.jpkCertificate;
+    const cert = new X509Certificate(Buffer.from(encoded, "base64"));
+    const fingerprint = cert.fingerprint256.replaceAll(":", "").toLowerCase();
     if (
       cert.ca ||
       cert.publicKey.asymmetricKeyType !== "rsa" ||
       (cert.publicKey.asymmetricKeyDetails?.modulusLength || 0) < 2048 ||
       !(Date.parse(cert.validFrom) <= Date.now() && Date.parse(cert.validTo) > Date.now()) ||
-      cert.fingerprint256.replaceAll(":", "").toLowerCase() !== item.jpkFingerprint?.toLowerCase()
+      fingerprint !== item.jpkFingerprint?.toLowerCase() ||
+      (live && fingerprint !== mfLiveFingerprint) ||
+      (!live && fingerprint === mfLiveFingerprint)
     )
       return;
     return {
@@ -84,7 +90,7 @@ function parse(text: string, removeNSPrefix = true) {
 }
 function seal(p: Omit<Pack, "seal">, o: Options) {
   return createHmac("sha256", o.key)
-    .update(JSON.stringify([o.scope, p.hash, p.form, p.year, p.expires, p.manifest, p.cipher]))
+    .update(JSON.stringify([o.scope, p.hash, p.form, p.year, p.payable, p.expires, p.manifest, p.cipher]))
     .digest("hex");
 }
 export function prepareJpk(input: Buffer, o: Options): Pack {
@@ -131,6 +137,8 @@ export function prepareJpk(input: Buffer, o: Options): Pack {
       : d !== undefined)
   )
     throw invalid();
+  const payable = needsDeclaration ? d.PozycjeSzczegolowe.P_51 : null;
+  if (needsDeclaration && (typeof payable !== "string" || !/^\d{1,14}$/.test(payable))) throw invalid();
   const filename = "JPK_" + year + ".xml",
     key = randomBytes(32),
     iv = randomBytes(16);
@@ -171,6 +179,7 @@ export function prepareJpk(input: Buffer, o: Options): Pack {
     hash: createHash("sha256").update(input).digest("hex"),
     form,
     year,
+    payable,
     expires: Date.now() + 60 * 60 * 1000,
     manifest,
     cipher: body.toString("base64"),
@@ -199,6 +208,23 @@ export function verifyPackage(p: Pack, signed: Buffer, o: Options) {
     !text.includes("http://uri.etsi.org/01903/") ||
     !text.includes("http://www.w3.org/2000/09/xmldsig#") ||
     !text.includes("http://e-dokumenty.mf.gov.pl")
+  )
+    throw mismatch();
+  // MF 5.8.0 §1.3.1 requires both references. The gateway still verifies the actual signature.
+  const refs = [sig.SignedInfo.Reference].flat();
+  const target = doc.InitUpload ?? [sig.Object].flat().find((node) => node?.InitUpload);
+  const targetId = target?.["@_Id"] || target?.["@_id"];
+  const properties = [sig.Object]
+    .flat()
+    .map((node) => node?.QualifyingProperties?.SignedProperties?.["@_Id"])
+    .filter(Boolean);
+  if (
+    properties.length !== 1 ||
+    !refs.some(
+      (r) =>
+        r?.["@_URI"] === "#" + properties[0] && r?.["@_Type"] === "http://uri.etsi.org/01903#SignedProperties",
+    ) ||
+    !refs.some((r) => (doc.InitUpload && r?.["@_URI"] === "") || (targetId && r?.["@_URI"] === "#" + targetId))
   )
     throw mismatch();
   const data = { ...roots[0] };

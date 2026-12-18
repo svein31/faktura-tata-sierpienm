@@ -176,3 +176,63 @@ test("PIT: incomplete, future and correction documents cannot be submitted", () 
   ])
     assert.throws(() => inspectPit(Buffer.from(pit.toString().replace(pattern, replacement)), nip));
 });
+
+test("JPK production requires the selected company, owner, current MF key, pin, server secret and explicit grant", () => {
+  const { mfLiveCertificate, mfLiveFingerprint } = require("../../src/lib/assistant/jpk-mf");
+  const { testJpk } = require("../jpk-fixtures.cjs");
+  const original = process.env.CONTEXT;
+  const cfg = {
+    ownerId,
+    mode: "live",
+    jpkSubmit: true,
+    jpkCertificate: "MF-2025",
+    jpkFingerprint: mfLiveFingerprint,
+    jpkKey: require("node:crypto").randomBytes(32).toString("hex"),
+  };
+  const lookup = (update = {}, id = companyId, actor = ownerId) =>
+    jpkOptions(id, actor, true, nip, JSON.stringify({ [companyId]: { ...cfg, ...update } }));
+  try {
+    process.env.CONTEXT = "production";
+    const cert = new (require("node:crypto").X509Certificate)(Buffer.from(mfLiveCertificate, "base64"));
+    const valid = Date.now() >= Date.parse(cert.validFrom) && Date.now() < Date.parse(cert.validTo);
+    assert.equal(!!lookup(), valid);
+    assert.equal(
+      createHash("sha256").update(cert.raw).digest("hex"),
+      "048ebc26cf1bfccb9e2fb57533cd317fb3bcbb6f2fe4457b811efd46e8371c5d",
+    );
+    assert.equal(lookup({}, ownerId), undefined);
+    assert.equal(lookup({}, companyId, companyId), undefined);
+    for (const bad of [
+      { jpkSubmit: false },
+      { jpkKey: "" },
+      { jpkFingerprint: "0".repeat(64) },
+      { mode: "test" },
+      testJpk(),
+    ]) {
+      assert.equal(lookup(bad), undefined);
+    }
+    process.env.CONTEXT = "deploy-preview";
+    assert.equal(lookup(), undefined);
+  } finally {
+    if (original === undefined) delete process.env.CONTEXT;
+    else process.env.CONTEXT = original;
+  }
+});
+test("JPK live confirmation binds the P_51 amount or register-only period and requires both signature references", () => {
+  const { jpkConfirmation } = require("../../src/lib/assistant/jpk-confirm");
+  const { vatFile } = require("../jpk-fixtures.cjs");
+  const file = (v) => Buffer.from(example.toString().replace("<P_51>0</P_51>", v));
+  for (const bad of ["", "<P_51>1.3</P_51>", "<P_51>-1</P_51>", "<P_51>1</P_51><P_51>2</P_51>"])
+    assert.throws(() => prepareJpk(file(bad), opts));
+  const p = prepareJpk(file("<P_51>999000000</P_51>"), opts);
+  assert.equal(jpkConfirmation(p, true), "WYŚLIJ JPK DO MF 2026-04 999000000 PLN");
+  assert.equal(
+    jpkConfirmation(prepareJpk(vatFile("2026-04", "K"), opts), true),
+    "WYŚLIJ JPK DO MF 2026-04 EWIDENCJA",
+  );
+  assert.equal(jpkConfirmation(p, false), "TEST");
+  const signed = signedExample(p.manifest);
+  assert.throws(() => verifyPackage({ ...p, payable: "0" }, signed, opts));
+  for (const ref of ['URI=""', 'URI="#props"'])
+    assert.throws(() => verifyPackage(p, Buffer.from(signed.toString().replace(ref, 'URI="#wrong"')), opts));
+});
