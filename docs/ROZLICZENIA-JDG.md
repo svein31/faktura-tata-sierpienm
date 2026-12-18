@@ -19,7 +19,11 @@ Sam eksport nie inicjuje wysyłki. Dane osobowe wpisane w panelu eksportu pozost
 
 ## Bramki MF
 
-Domyślnie wyłączone. Brak konfiguracji nie blokuje pobrań. Osobna funkcja właściciela firmy przekazuje wybrany już podpisany PIT lub plik JPK do serwera aplikacji. Wymaga niedawnego uwierzytelnienia. Samodzielnie zweryfikuj podpis kwalifikowany i umocowanie. Kontrole XML sprawdzają strukturę i powiązanie z firmą, nie weryfikują kryptograficznie podpisu ani łańcucha certyfikatów.
+Na produkcji FakturaProsto bramkę można włączyć dla wszystkich obecnych i przyszłych firm. Każdy właściciel korzysta z niej samodzielnie w wybranej firmie. Aktywacja nie uruchamia automatycznych wysyłek. Brak konfiguracji nie blokuje pobrań. Osobna funkcja właściciela firmy przekazuje wybrany już podpisany PIT lub plik JPK do serwera aplikacji. Wymaga niedawnego uwierzytelnienia. Samodzielnie zweryfikuj podpis kwalifikowany i umocowanie. Kontrole XML sprawdzają strukturę i powiązanie z firmą, nie weryfikują kryptograficznie podpisu ani łańcucha certyfikatów.
+
+W Netlify ustaw chronioną zmienną `FP_MF_ALL_OWNERS_KEY` wyłącznie dla Production w zakresie Functions. Wygeneruj 32 losowe bajty i zapisz je jako 64 małe znaki szesnastkowe. Wdróż ponownie. Potrzebna jest kompilacja w kontekście production. Serwer wyprowadza osobny klucz HMAC dla każdej pary firma–właściciel. Klucz służy wyłącznie do ochrony spójności paczki JPK. Dokumenty nadal wymagają osobnego podpisania i potwierdzenia. Usunięcie sekretu i ponowne wdrożenie wyłącza dostęp domyślny. Po rotacji trzeba ponownie przygotować nierozliczone paczki.
+
+Wpis konkretnej firmy ma pierwszeństwo, również gdy wyłącza wysyłkę. Jeśli zapisany właściciel się zmieni, zaktualizuj lub usuń stary wpis po weryfikacji. Do wyłączenia obu bramek dla jednej firmy użyj wartości `null` dla jej identyfikatora. Błędny JSON blokuje dostęp. Konto demonstracyjne z opcjonalnego skryptu seed nie ma dostępu.
 
 Konfiguracja serwerowa `FP_EDEKLARACJE` to obiekt JSON indeksowany ID firmy. Wartość zawiera `ownerId`, `mode` oraz logiczne `submit` dla PIT i `jpkSubmit` dla JPK. Zacznij od trybu `test` z obiema flagami wyłączonymi. Dotyczy to tylko oddzielnego środowiska używającego danych fikcyjnych. Nie udostępniaj sekretów klientowi. Przed rozważeniem trybu `live` wymagane są oddzielne testy zgodności z bramką i świadoma decyzja właściciela.
 

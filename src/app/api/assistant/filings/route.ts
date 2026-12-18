@@ -1,3 +1,4 @@
+import { allOwnersEnabled } from "@/lib/assistant/filing-access";
 import { jpkConfirmation } from "@/lib/assistant/jpk-confirm";
 import { mfLiveFingerprint } from "@/lib/assistant/jpk-mf";
 import { jpkOptions, prepareJpk, verifyPackage, uploadJpk } from "@/lib/assistant/jpk-upload";
@@ -27,7 +28,7 @@ async function run(req: Request, write: boolean) {
       new URL(req.url).searchParams.get("companyId"),
       "canManageIntegrations",
     );
-    if (role !== "owner" || company.userId !== user.id)
+    if (role !== "owner" || company.userId !== user.id || user.email.toLowerCase() === "demo@fakturo.app")
       throw new ApiError(403, "Operacja jest dostępna dla właściciela firmy.");
     const config = filingConfig(company.id, user.id);
     const where = { companyId: company.id, userId: user.id, action: "filing.v1" };
@@ -60,6 +61,7 @@ async function run(req: Request, write: boolean) {
           : undefined;
       return json({
         enabled: true,
+        allOwners: config.live && allOwnersEnabled(),
         ...config,
         jpkSubmit,
         jpkSetup,
@@ -86,7 +88,7 @@ async function run(req: Request, write: boolean) {
           ? await jpkStatus(config.live, nip, b.ref)
           : await mfRequest(config.live, nip, { reference: b.ref });
       const check = await companyAccess(prisma, user.id, company.id, "canManageIntegrations");
-      if (check.company.userId !== user.id) throw new ApiError(403, "Zmiana uprawnień.");
+      if (check.role !== "owner" || check.company.userId !== user.id) throw new ApiError(403, "Zmiana uprawnień.");
       return json(result);
     }
     const jpk = b.action === "prepareJpk" || b.action === "sendJpk";
@@ -118,7 +120,7 @@ async function run(req: Request, write: boolean) {
         where: { id: company.id },
         select: { nip: true },
       });
-      if (access.company.userId !== user.id || normalizeNip(current.nip) !== nip)
+      if (access.role !== "owner" || access.company.userId !== user.id || normalizeNip(current.nip) !== nip)
         throw new ApiError(409, "Zmiana firmy lub uprawnień.");
       if (await tx.workspaceCommand.findUnique({ where: { id } }))
         throw new ApiError(409, "Zgłoszono już ten formularz za ten okres. Sprawdź historię i status w MF.");
