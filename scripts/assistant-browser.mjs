@@ -192,7 +192,7 @@ try {
     await checkEzus({page,errors})
   }else if(process.argv.includes("--filings")){
     const {checkFilings}=await import("./filing-browser.mjs")
-    await checkFilings({page,errors})
+    await checkFilings({page,errors,api,companyId,owner,other})
   }else if(process.argv.includes("--workflows")){
     const {checkWorkflows}=await import("./workflow-checks.mjs")
     await checkWorkflows({api,base,context,owner,other,companyId,company,password,page,db,errors})

@@ -192,6 +192,11 @@ export async function browserChecks(base, db) {
     await page.goto('/ksef');
     await expect(page.getByRole('main').getByRole('heading', { name: 'Stan KSeF' })).toBeVisible();
     await page.goto('/invoices');
+    // React may briefly keep a second copy in a hidden server-streamed segment.
+    // Require one visible counter and one total before testing pagination.
+    const firstPageCount = page.getByText(/Strona 1 · 33 wyniki/);
+    await expect(firstPageCount.filter({ visible: true })).toHaveCount(1);
+    await expect(firstPageCount).toHaveCount(1);
     await expect(page.getByText(/Strona 1 · 33 wyniki/)).toBeVisible();
     await page.getByRole('button', { name: 'Następna', exact: true }).click();
     await expect(page.getByText(/Strona 2 · 33 wyniki/)).toBeVisible();

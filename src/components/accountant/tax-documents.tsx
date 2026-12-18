@@ -363,7 +363,7 @@ export function TaxDocuments(props: Props) {
       <details>
         <summary className="cursor-pointer font-medium">Podpisane dokumenty i potwierdzenia MF</summary>
         <div className="mt-3 space-y-2">
-          <FilingGateway companyId={props.companyId} />
+          <FilingGateway key={props.companyId} companyId={props.companyId} />
           <a href={office} target="_blank" rel="noopener noreferrer" className={link}>
             Serwis podatkowy MF ↗
           </a>

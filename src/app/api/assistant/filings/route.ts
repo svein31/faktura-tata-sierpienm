@@ -30,7 +30,11 @@ async function run(req: Request, write: boolean) {
     const config = filingConfig(company.id, user.id);
     const where = { companyId: company.id, userId: user.id, action: "filing.v1" };
     if (!write) {
-      if (!config) return json({ enabled: false });
+      if (!config) {
+        // Construct a disabled-for-submission template. Never return the server configuration or JPK keys.
+        const setup = { [company.id]: { ownerId: user.id, mode: "live", submit: false, jpkSubmit: false } };
+        return json({ enabled: false, setup: JSON.stringify(setup) });
+      }
       const records = await prisma.workspaceCommand.findMany({
         where,
         orderBy: { createdAt: "desc" },

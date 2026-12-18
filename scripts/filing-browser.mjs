@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { expect } from "@playwright/test";
-export async function checkFilings({ page, errors }) {
+export async function checkFilings({ page, errors, api, companyId, owner, other }) {
+  const gateway = "/api/assistant/filings?companyId=" + companyId;
+  const denied = await api(other, gateway, null, 403);
+  assert.ok(!("setup" in denied) && !JSON.stringify(denied).includes(owner.id));
+  await api(owner, gateway, { action: "send", live: true }, 403);
   const requests = [];
   page.on("request", (r) => requests.push([r.url(), r.postData()].join(" ")));
   const choose = (name) => page.getByRole("button", { name, exact: true });
@@ -46,6 +50,14 @@ export async function checkFilings({ page, errors }) {
   await page.getByText("Podpisane dokumenty i potwierdzenia MF").click();
   await choose("Otwórz bramkę MF").click();
   await expect(page.getByText(/Bramka dla tej firmy jest wyłączona/)).toBeVisible();
+  await page.getByText("Konfiguracja dla właściciela firmy", { exact: true }).click();
+  const setup = page.getByLabel("Konfiguracja bramki MF");
+  await expect(setup).toBeVisible();
+  assert.deepEqual(JSON.parse(await setup.innerText()), {
+    [companyId]: { ownerId: owner.id, mode: "live", submit: false, jpkSubmit: false },
+  });
+  assert.ok(await setup.evaluate((el) => el.getBoundingClientRect().right <= 320));
+  await expect(page.getByLabel("Podpisana deklaracja")).toHaveCount(0);
   await page.getByRole("link", { name: "JPK VAT", exact: true }).click();
   await expect(page).toHaveURL(/\/jpk\?month=2026-05/);
   await expect(choose("Rozlicz VAT")).toBeVisible();
