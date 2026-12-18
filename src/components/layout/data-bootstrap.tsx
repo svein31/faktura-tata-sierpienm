@@ -76,5 +76,11 @@ export function DataBootstrap({ children }: { children: React.ReactNode }) {
       <button className="rounded-xl bg-primary px-4 py-2 text-primary-foreground" onClick={() => setAttempt(n => n + 1)}>Spróbuj ponownie</button>
     </div>
   );
-  return <LoadingReveal key={mode} loading={!hydrated || !ready} fallback={<AppLoadingSkeleton />}>{children}</LoadingReveal>;
+  // Give the streamed route its own hydration boundary. A suspended page can
+  // then resume without replaying hydration of the shell and loading wrapper.
+  return (
+    <LoadingReveal key={mode} loading={!hydrated || !ready} fallback={<AppLoadingSkeleton />}>
+      <React.Suspense fallback={<AppLoadingSkeleton />}>{children}</React.Suspense>
+    </LoadingReveal>
+  );
 }
