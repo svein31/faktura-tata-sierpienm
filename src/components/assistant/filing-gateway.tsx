@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 type Reply = { code: string; description: string; ref: string | null; upo: string };
 type Config = {
   enabled: boolean;
+  setup?: string;
   live: boolean;
   submit: boolean;
   jpkSubmit: boolean;
@@ -27,6 +28,7 @@ export function FilingGateway({ companyId }: { companyId: string }) {
   async function run(action: "load" | "check" | "send" | "status") {
     lock(true);
     tell("");
+    if (action === "load") config(undefined);
     show(undefined);
     try {
       let document = action === "send" ? summary?.document : undefined;
@@ -91,11 +93,32 @@ export function FilingGateway({ companyId }: { companyId: string }) {
           {cfg ? "Odśwież historię" : "Otwórz bramkę MF"}
         </Button>
       </div>
-      {cfg && !cfg.enabled && <p>Bramka dla tej firmy jest wyłączona. Skorzystaj z serwisu urzędowego poniżej.</p>}
+      {cfg && !cfg.enabled && (
+        <>
+          <p>Bramka dla tej firmy jest wyłączona. Skorzystaj z serwisu urzędowego poniżej.</p>
+          {cfg.setup && (
+            <details className="space-y-2 text-sm">
+              <summary className="cursor-pointer">Konfiguracja dla właściciela firmy</summary>
+              <p>
+                Ten wpis do FP_EDEKLARACJE pozwala po wdrożeniu sprawdzać status i pobierać UPO.
+                Wysyłka PIT i JPK pozostaje wyłączona. Przekaż wpis wyłącznie administratorowi serwisu.
+              </p>
+              <code aria-label="Konfiguracja bramki MF" className="block select-all break-all rounded-lg bg-muted p-3">
+                {cfg.setup}
+              </code>
+            </details>
+          )}
+        </>
+      )}
       {cfg?.enabled && (
         <>
           <p className="rounded-lg bg-muted p-3 font-semibold">
             {cfg.live ? "Produkcja · rzeczywiste deklaracje" : "Test MF · używaj tylko danych fikcyjnych"}
+          </p>
+          <p>
+            {cfg.submit
+              ? "PIT · wysyłka podpisanego XML po osobnym potwierdzeniu"
+              : "PIT · tylko sprawdzanie statusu i pobieranie UPO"}
           </p>
           <p>
             Potwierdź tożsamość w ustawieniach konta w ciągu 10 minut przed operacją. Sprawdzamy podstawowe pola
