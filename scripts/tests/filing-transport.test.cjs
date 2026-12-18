@@ -236,3 +236,58 @@ test("JPK live confirmation binds the P_51 amount or register-only period and re
   for (const ref of ['URI=""', 'URI="#props"'])
     assert.throws(() => verifyPackage(p, Buffer.from(signed.toString().replace(ref, 'URI="#wrong"')), opts));
 });
+
+test("MF default for current and future owners isolates companies, preserves overrides and fails closed", (t) => {
+  const keys = ["FP_MF_ALL_OWNERS_KEY", "APP_MF_PRODUCTION", "CONTEXT"];
+  const saved = keys.map((k) => process.env[k]);
+  t.after(() => keys.forEach((k, i) => {
+    if (saved[i] === undefined) delete process.env[k];
+    else process.env[k] = saved[i];
+  }));
+  t.mock.method(Date, "now", () => Date.parse("2026-12-18T12:00:00Z"));
+  const other = "c".repeat(24), nextOwner = "d".repeat(24);
+  const grant = (id = companyId, who = ownerId, raw = "{}") => filingConfig(id, who, raw);
+  const options = (id = companyId, who = ownerId, raw = "{}") => jpkOptions(id, who, true, nip, raw);
+  const seed = require("node:crypto").randomBytes(32).toString("hex");
+  process.env.APP_MF_PRODUCTION = "yes";
+  process.env.CONTEXT = "production";
+  for (const bad of ["", "0".repeat(64), "bad", seed.slice(1)]) {
+    process.env.FP_MF_ALL_OWNERS_KEY = bad;
+    assert.equal(grant(), undefined);
+    assert.equal(options(), undefined);
+  }
+  process.env.FP_MF_ALL_OWNERS_KEY = seed;
+  for (const [id, who] of [[companyId, ownerId], [other, ownerId], [other, nextOwner]]) {
+    assert.deepEqual(grant(id, who), { live: true, submit: true });
+    assert.notEqual(options(id, who).key, seed);
+    assert.equal(jpkOptions(id, who, false, nip, "{}"), undefined);
+  }
+  assert.notEqual(options().key, options(other).key);
+  assert.notEqual(options(other).key, options(other, nextOwner).key);
+  const pack = prepareJpk(example, options());
+  const signed = signedExample(pack.manifest);
+  assert.equal(verifyPackage(pack, signed, options()).summary.hash, pack.hash);
+  assert.throws(() => verifyPackage(pack, signed, options(other)));
+  assert.throws(() => verifyPackage(pack, signed, options(companyId, nextOwner)));
+  const override = JSON.stringify({ [companyId]: { ownerId, mode: "live", submit: false, jpkSubmit: false } });
+  assert.deepEqual(grant(companyId, ownerId, override), { live: true, submit: false });
+  assert.equal(options(companyId, ownerId, override), undefined);
+  assert.equal(grant(companyId, nextOwner, override), undefined);
+  assert.equal(options(companyId, nextOwner, override), undefined);
+  assert.deepEqual(grant(other, nextOwner, override), { live: true, submit: true });
+  assert.ok(options(other, nextOwner, override));
+  for (const raw of ["", "{", "null", "[]", JSON.stringify({ [companyId]: null })]) {
+    assert.equal(grant(companyId, ownerId, raw), undefined);
+    assert.equal(options(companyId, ownerId, raw), undefined);
+  }
+  assert.equal(grant("*"), undefined);
+  assert.equal(options(companyId, ""), undefined);
+  process.env.CONTEXT = "deploy-preview";
+  assert.equal(grant(), undefined);
+  assert.equal(options(), undefined);
+  delete process.env.CONTEXT;
+  assert.ok(options());
+  process.env.APP_MF_PRODUCTION = "no";
+  assert.equal(grant(), undefined);
+  assert.equal(options(), undefined);
+});

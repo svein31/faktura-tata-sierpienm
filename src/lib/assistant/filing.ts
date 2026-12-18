@@ -1,3 +1,4 @@
+import { filingEntry } from "./filing-access";
 import { warsawDate } from "../scheduling";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { ApiError } from "../api";
@@ -143,7 +144,7 @@ export async function mfRequest(
 }
 export function filingConfig(company: string, owner: string, raw = process.env.FP_EDEKLARACJE) {
   try {
-    const item = JSON.parse(raw || "{}")[company];
+    const item = filingEntry(company, owner, raw);
     if (
       item?.ownerId === owner &&
       ["test", "live"].includes(item.mode) &&

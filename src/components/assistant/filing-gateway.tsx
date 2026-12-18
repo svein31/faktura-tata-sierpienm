@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 type Reply = { code: string; description: string; ref: string | null; upo: string };
 type Config = {
   enabled: boolean;
+  allOwners?: boolean;
   setup?: string;
   jpkSetup?: string;
   live: boolean;
@@ -119,6 +120,11 @@ export function FilingGateway({ companyId }: { companyId: string }) {
           <p className="rounded-lg bg-muted p-3 font-semibold">
             {cfg.live ? "Produkcja · rzeczywiste deklaracje" : "Test MF · używaj tylko danych fikcyjnych"}
           </p>
+          {cfg.allOwners && (
+            <p className="text-sm text-muted-foreground">
+              Bramka dostępna dla właścicieli firm. Każdą wysyłkę potwierdzasz osobno dla wybranej firmy.
+            </p>
+          )}
           <p>
             {cfg.submit
               ? "PIT · wysyłka podpisanego XML po osobnym potwierdzeniu"

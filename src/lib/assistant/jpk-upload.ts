@@ -1,3 +1,4 @@
+import { filingEntry } from "./filing-access";
 import { mfLiveCertificate, mfLiveFingerprint } from "./jpk-mf";
 import { warsawDate } from "../scheduling";
 import {
@@ -42,7 +43,7 @@ export function jpkOptions(
   raw = process.env.FP_EDEKLARACJE,
 ): Options | undefined {
   try {
-    const item = JSON.parse(raw || "{}")[id];
+    const item = filingEntry(id, owner, raw);
     if (
       !item ||
       item.ownerId !== owner ||

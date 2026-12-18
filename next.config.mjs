@@ -27,7 +27,7 @@ const nextConfig = {
   // A shared stylesheet can be cached without repeating its text in HTML/RSC.
   experimental: { inlineCss: false },
   images: { formats: ["image/avif", "image/webp"], minimumCacheTTL: 86400 },
-  env: { APP_BUILD_REVISION: buildRevision },
+  env: { APP_BUILD_REVISION: buildRevision, APP_MF_PRODUCTION: process.env.CONTEXT === "production" ? "yes" : "no" },
   outputFileTracingIncludes: {"/*": ["./public/fonts/*.ttf"]},
   async headers() { return [
     { source: "/:path*", headers: securityHeaders },
