@@ -64,7 +64,7 @@ const signedExample = (manifest) =>
   Buffer.from(
     manifest.replace(
       "</InitUpload>",
-      '<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:xades="http://uri.etsi.org/01903/v1.3.2#"><ds:SignedInfo>fixture</ds:SignedInfo><ds:SignatureValue>SYNTHETIC</ds:SignatureValue></ds:Signature></InitUpload>',
+      '<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:xades="http://uri.etsi.org/01903/v1.3.2#"><ds:SignedInfo><ds:Reference URI=""/><ds:Reference URI="#props" Type="http://uri.etsi.org/01903#SignedProperties"/></ds:SignedInfo><ds:SignatureValue>SYNTHETIC</ds:SignatureValue><ds:Object><xades:QualifyingProperties><xades:SignedProperties Id="props"/></xades:QualifyingProperties></ds:Object></ds:Signature></InitUpload>',
     ),
   );
 module.exports = { vatFile, example, signedExample, testJpk };

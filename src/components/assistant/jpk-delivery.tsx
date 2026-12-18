@@ -1,8 +1,16 @@
 "use client";
+import { jpkConfirmation } from "@/lib/assistant/jpk-confirm";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
-type Pack = { year: string; hash: string; form: string; manifest: string; expires: number };
+type Pack = {
+  year: string;
+  payable: string | null;
+  hash: string;
+  form: string;
+  manifest: string;
+  expires: number;
+};
 type Props = {
   url: string;
   live: boolean;
@@ -18,7 +26,7 @@ export function JpkDelivery({ live, url, busy, lock, received, reset }: Props) {
     [signature, sign] = useState<File>(),
     [confirmation, confirm] = useState(""),
     [error, tell] = useState("");
-  const phrase = live ? "WYŚLIJ JPK DO MF" : "TEST";
+  const phrase = pack ? jpkConfirmation(pack, live) : "";
   function clear() {
     save(undefined);
     sign(undefined);
@@ -101,6 +109,14 @@ export function JpkDelivery({ live, url, busy, lock, received, reset }: Props) {
           <p className="font-semibold">
             {pack.form} · {pack.year}
           </p>
+          <div className="rounded-lg border bg-muted p-3">
+            <strong>
+              {pack.payable === null
+                ? "Tylko ewidencja · bez części deklaracyjnej"
+                : "VAT do zapłaty z pliku (P_51) · " + Number(pack.payable).toLocaleString("pl-PL") + " zł"}
+            </strong>
+            <p>Porównaj okres i kwotę z rozliczeniem VAT. Jeśli coś się nie zgadza, przerwij wysyłkę.</p>
+          </div>
           <p className="break-all text-xs">SHA-256 pliku JPK · {pack.hash}</p>
           <p>
             2. Pobierz i podpisz plik InitUpload poza aplikacją w formacie XAdES-BES z podpisem wewnętrznym lub
@@ -122,7 +138,8 @@ export function JpkDelivery({ live, url, busy, lock, received, reset }: Props) {
             />
           </label>
           <label className="block">
-            4. Aby przekazać JPK do {live ? "MF" : "bramki testowej MF"}, wpisz <strong>{phrase}</strong>
+            4. Aby przekazać JPK do {live ? "MF" : "bramki testowej MF"}, wpisz{" "}
+            <strong className="break-words">{phrase}</strong>
             <input
               autoComplete="off"
               disabled={busy || !signature}

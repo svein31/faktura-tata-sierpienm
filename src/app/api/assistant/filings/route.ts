@@ -1,3 +1,5 @@
+import { jpkConfirmation } from "@/lib/assistant/jpk-confirm";
+import { mfLiveFingerprint } from "@/lib/assistant/jpk-mf";
 import { jpkOptions, prepareJpk, verifyPackage, uploadJpk } from "@/lib/assistant/jpk-upload";
 import { getSessionUser } from "@/lib/auth";
 import { requireRecentAuth } from "@/lib/security-policy";
@@ -41,10 +43,26 @@ async function run(req: Request, write: boolean) {
         take: 20,
         select: { result: true, createdAt: true },
       });
+      const jpkSubmit = !!jpkOptions(company.id, user.id, config.live, "");
+      // A template for this owner only. Never copy secrets from the environment into a response.
+      const jpkSetup =
+        config.live && !jpkSubmit
+          ? JSON.stringify({
+              [company.id]: {
+                ownerId: user.id,
+                mode: "live",
+                submit: config.submit,
+                jpkSubmit: true,
+                jpkCertificate: "MF-2025",
+                jpkFingerprint: mfLiveFingerprint,
+              },
+            })
+          : undefined;
       return json({
         enabled: true,
         ...config,
-        jpkSubmit: !!jpkOptions(company.id, user.id, config.live, ""),
+        jpkSubmit,
+        jpkSetup,
         history: records
           .map((r) => ({ ...(r.result as object), date: r.createdAt }))
           .filter((r) => "live" in r && r.live === config.live),
@@ -86,7 +104,7 @@ async function run(req: Request, write: boolean) {
     if (b.action === "check") return json(summary);
     if (
       b.hash !== summary.hash ||
-      b.confirm !== (config.live ? (jpk ? "WYŚLIJ JPK DO MF" : "WYŚLIJ DO MF") : "TEST")
+      b.confirm !== (pack ? jpkConfirmation(b.pack, config.live) : config.live ? "WYŚLIJ DO MF" : "TEST")
     )
       throw new ApiError(400, "Potwierdź dokładnie sprawdzony plik.");
     const id = createHash("sha256")

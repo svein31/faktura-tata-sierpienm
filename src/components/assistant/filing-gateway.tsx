@@ -6,6 +6,7 @@ type Reply = { code: string; description: string; ref: string | null; upo: strin
 type Config = {
   enabled: boolean;
   setup?: string;
+  jpkSetup?: string;
   live: boolean;
   submit: boolean;
   jpkSubmit: boolean;
@@ -100,10 +101,13 @@ export function FilingGateway({ companyId }: { companyId: string }) {
             <details className="space-y-2 text-sm">
               <summary className="cursor-pointer">Konfiguracja dla właściciela firmy</summary>
               <p>
-                Ten wpis do FP_EDEKLARACJE pozwala po wdrożeniu sprawdzać status i pobierać UPO.
-                Wysyłka PIT i JPK pozostaje wyłączona. Przekaż wpis wyłącznie administratorowi serwisu.
+                Ten wpis do FP_EDEKLARACJE pozwala po wdrożeniu sprawdzać status i pobierać UPO. Wysyłka PIT i JPK
+                pozostaje wyłączona. Przekaż wpis wyłącznie administratorowi serwisu.
               </p>
-              <code aria-label="Konfiguracja bramki MF" className="block select-all break-all rounded-lg bg-muted p-3">
+              <code
+                aria-label="Konfiguracja bramki MF"
+                className="block select-all break-all rounded-lg bg-muted p-3"
+              >
                 {cfg.setup}
               </code>
             </details>
@@ -124,6 +128,21 @@ export function FilingGateway({ companyId }: { companyId: string }) {
             Potwierdź tożsamość w ustawieniach konta w ciągu 10 minut przed operacją. Sprawdzamy podstawowe pola
             XML. Podpis i poprawność rozliczenia wymagają niezależnej kontroli.
           </p>
+          {cfg.jpkSetup && (
+            <details className="space-y-2 text-sm">
+              <summary className="cursor-pointer">JPK · wysyłka wyłączona</summary>
+              <p>
+                Wzór konfiguracji dla administratora dotyczy tylko tej firmy. Wymaga uzupełnienia klucza po stronie
+                serwera. Nie wpisuj tu hasła ani danych podpisu.
+              </p>
+              <code
+                aria-label="Wzór konfiguracji JPK"
+                className="block select-all break-all rounded-lg bg-muted p-3"
+              >
+                {cfg.jpkSetup}
+              </code>
+            </details>
+          )}
           {cfg.jpkSubmit && (
             <JpkDelivery
               key={companyId + String(cfg.live)}
@@ -224,6 +243,11 @@ export function FilingGateway({ companyId }: { companyId: string }) {
             <div role="status">
               <p>
                 {reply.code} · {reply.description}
+                {reply.code === "423" && channel === "jpk" && (
+                  <span className="block">
+                    Sprawdź dane identyfikacyjne w certyfikacie podpisu. Skontaktuj się z wystawcą podpisu.
+                  </span>
+                )}
               </p>
               {reply.ref && <p className="break-all">Numer referencyjny · {reply.ref}</p>}
               {reply.upo ? (
