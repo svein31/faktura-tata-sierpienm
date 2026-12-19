@@ -3,7 +3,7 @@ import { getYearParams, type TaxYearParams } from "./constants";
 export const source =
   "https://www.zus.pl/pl/baza-wiedzy/skladki-wskazniki-odsetki/skladki/wysokosc-skladek-na-ubezpieczenia-spoleczne";
 export type RateSheet = {
-  status: "confirmed" | "archive" | "offline" | "changed";
+  status: "statutory" | "confirmed" | "archive" | "offline" | "changed";
   source: string;
   checkedAt?: string;
   params: TaxYearParams;
@@ -76,6 +76,9 @@ async function download(): Promise<RateSheet> {
 }
 
 export function publicRates(year: number): Promise<RateSheet> {
+  if (year === 2027) return Promise.resolve({
+    status: "statutory", source: "https://www.dziennikustaw.gov.pl/M2026000109801.pdf", params: getYearParams(year),
+  });
   if (year !== 2026) return Promise.resolve({ status: "archive", source, params: getYearParams(year) });
   if (!cached || cached.expires <= Date.now()) {
     const entry = { expires: Date.now() + 60000, value: download() };

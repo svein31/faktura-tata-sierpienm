@@ -8,7 +8,8 @@ import { type DocumentInput, makeLedger, nbpLookup } from "@/lib/tax/ledger";
 import { defaults, rates, statement, type Book, type Scenario } from "@/lib/tax/statement";
 import { publicRates } from "@/lib/tax/zus-public";
 import { round2 } from "@/lib/tax/money";
-import { getYearParams } from "@/lib/tax/constants";
+import { warsawDate } from "@/lib/scheduling";
+import { EARLIEST_PARAMS_YEAR, LATEST_PARAMS_YEAR, getYearParams, isForecastPeriod } from "@/lib/tax/constants";
 
 export const runtime = "nodejs";
 
@@ -18,9 +19,9 @@ export async function GET(req: Request) {
     if (!user) throw new ApiError(401, "Nieautoryzowany.");
     const q = new URL(req.url).searchParams,
       companyId = q.get("companyId"),
-      period = q.get("month") || new Date().toISOString().slice(0, 7);
-    if (!objectId(companyId) || !/^(2025|2026)-(0[1-9]|1[0-2])$/.test(period))
-      throw new ApiError(400, "Wybierz firmę i okres 2025–2026.");
+      period = q.get("month") || warsawDate().slice(0, 7);
+    if (!objectId(companyId) || !isForecastPeriod(period))
+      throw new ApiError(400, `Wybierz firmę i okres ${EARLIEST_PARAMS_YEAR}–${LATEST_PARAMS_YEAR}.`);
     const access = await requireCompanyAccess(user.id, companyId, "canExport");
     if (!access.ok) throw new ApiError(access.status, access.error);
     const company = access.membership.company;
@@ -224,6 +225,7 @@ export async function GET(req: Request) {
     };
     s.paid[month - 1] = { social: value("socialPaid"), health: value("healthPaid"), fund: value("fundPaid") };
     const estimate = statement(book, s);
+    if (estimate.total === null) throw new ApiError(422, estimate.issues[0]);
     return json({
       period,
       revenueNet: estimate.revenueNet,

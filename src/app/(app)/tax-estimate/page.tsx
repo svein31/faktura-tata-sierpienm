@@ -1,4 +1,7 @@
 "use client";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { needsReview, TaxOverview } from "@/components/accountant/tax-overview";
+import { adjacentPeriod, EARLIEST_PARAMS_YEAR, LATEST_PARAMS_YEAR, isForecastPeriod } from "@/lib/tax/constants";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { EzusPreview } from "@/components/accountant/ezus-preview";
@@ -23,7 +26,7 @@ const link = "font-medium text-primary underline-offset-4 hover:underline";
 const section = "min-w-0 space-y-3 rounded-xl border bg-card p-4";
 const grid = "grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3";
 const muted = "text-sm text-muted-foreground";
-const validPeriod = /^(2025|2026)-(0[1-9]|1[0-2])$/;
+
 const statusLabel = {
   pending: "Do akceptacji",
   rejected: "Odrzucony",
@@ -120,7 +123,7 @@ function Payments({ period, paid, update }: { period: string; paid: Paid[]; upda
     }
   }
   return (
-    <details className={section}>
+    <details id="tax-paid" className={section + " scroll-mt-24"}>
       <summary className="cursor-pointer font-semibold">Wpłaty ZUS · {totals(paid)}</summary>
       <p className={muted}>
         W eZUS wybierz konto płatnika i sprawdź podział wpłat. Wczytaj CSV lub wpisz kwoty według daty zapłaty. Użyj
@@ -224,12 +227,26 @@ function Estimate() {
   const uid=useSessionUser().id;
   const companyId = useAppStore((s) => s.selectedCompanyId);
   const [period, setPeriod] = useState("");
+  const [current, setCurrent] = useState("");
+  const dirty = useRef(false);
+  const closed = adjacentPeriod(current, -1);
+  const prev = adjacentPeriod(period, -1);
+  const next = adjacentPeriod(period, 1);
+  function allowReset() {
+    if (dirty.current && !window.confirm("Zmiana wyczyści dane wpisane w tym widoku. Kontynuować?")) return false;
+    dirty.current = false;
+    return true;
+  }
+  function selectPeriod(target: string | null) {
+    if (target !== null && target !== period && allowReset()) setPeriod(target);
+  }
   const [mode, setMode] = useState<Scenario["mode"]>("skala");
   useEffect(() => {
     const q = new URLSearchParams(location.search);
     const requested = q.get("month") || "";
-    if (validPeriod.test(requested)) setPeriod(requested);
-    else setPeriod((prev) => prev || warsawDate().slice(0, 7));
+    dirty.current = false;
+    setCurrent(warsawDate().slice(0, 7));
+    setPeriod(requested || warsawDate().slice(0, 7));
     let tax=q.get("mode");
     if(!tax)try{tax=JSON.parse(localStorage.getItem("fp:setup:"+uid+":"+companyId)||"{}").tax}catch{}
     setMode("skala");
@@ -239,45 +256,70 @@ function Estimate() {
     <div className="min-w-0 space-y-4 text-sm">
       <PageHeader
         title="Prognoza podatków B2B"
-        description="Rozliczenie miesiąca i podsumowanie od początku roku na podstawie sprzedaży i zatwierdzonych kosztów."
+        description="Prognoza na podstawie sprzedaży i zatwierdzonych kosztów od początku roku."
       />
-      <Card className="grid gap-4 p-4 sm:grid-cols-2">
-        <label className="min-w-0">
-          Miesiąc
-          <Input type="month" min="2025-01" max="2026-12" value={period} onChange={(e) => setPeriod(e.target.value)} />
-        </label>
-        <label className="min-w-0">
+      <Card className="grid items-end gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_auto]">
+        <div className="min-w-0 space-y-1">
+          <label htmlFor="tax-period">Miesiąc</label>
+          <div className="flex items-center gap-1">
+            <Button size="icon" className="h-10 shrink-0" variant="outline" aria-label="Poprzedni miesiąc"
+              disabled={!prev} onClick={() => selectPeriod(prev)}><ChevronLeft size={17} /></Button>
+            <Input id="tax-period" type="month" min={EARLIEST_PARAMS_YEAR + "-01"} max={LATEST_PARAMS_YEAR + "-12"}
+              value={period} onChange={(e) => selectPeriod(e.target.value)} />
+            <Button size="icon" className="h-10 shrink-0" variant="outline" aria-label="Następny miesiąc"
+              disabled={!next} onClick={() => selectPeriod(next)}><ChevronRight size={17} /></Button>
+          </div>
+        </div>
+        <label className="min-w-0 space-y-1">
           Opodatkowanie
-          <Select value={mode} onChange={(e) => setMode(e.target.value as Scenario["mode"])}>
+          <Select value={mode} onChange={(e) => {
+            const target = e.target.value as Scenario["mode"];
+            if ((mode === "cit") === (target === "cit") || allowReset()) setMode(target);
+          }}>
             <option value="skala">JDG — skala</option>
             <option value="liniowy">JDG — liniowy 19%</option>
             <option value="ryczalt">JDG — ryczałt</option>
             <option value="cit">Spółka — klasyczny CIT</option>
           </Select>
         </label>
+        <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-1">
+          <Button variant="subtle" aria-label="Bieżący miesiąc" disabled={period === current || !isForecastPeriod(current)}
+            onClick={() => selectPeriod(current)}>Teraz</Button>
+          {mode !== "cit" && current > "2026-12" ? (
+            <Button variant="outline" disabled={period === "2026-12"}
+              onClick={() => selectPeriod("2026-12")}>PIT · grudzień 2026</Button>
+          ) : (
+            <Button variant="outline" disabled={!closed || period === closed}
+              onClick={() => selectPeriod(closed)}>Ostatni pełny miesiąc</Button>
+          )}
+        </div>
       </Card>
       {!companyId ? (
         <p>Wybierz firmę w górnym pasku.</p>
-      ) : !validPeriod.test(period) ? (
-        <p role="alert">Wybierz miesiąc z lat 2025–2026.</p>
+      ) : !isForecastPeriod(period) ? (
+        <p role="alert">Wybierz miesiąc z lat {EARLIEST_PARAMS_YEAR}–{LATEST_PARAMS_YEAR}.</p>
       ) : (
-        <Report
-          key={companyId + period + (mode === "cit" ? "cit" : "jdg")}
-          companyId={companyId}
-          period={period}
-          mode={mode}
-        />
+        <div className="min-w-0 space-y-4" onChangeCapture={() => { dirty.current = true; }}>
+          <Report
+            markEdited={() => { dirty.current = true; }}
+            key={companyId + period + (mode === "cit" ? "cit" : "jdg")}
+            companyId={companyId}
+            period={period}
+            mode={mode}
+          />
+        </div>
       )}
     </div>
   );
 }
 
-function Report({ companyId, period, mode }: { companyId: string; period: string; mode: Scenario["mode"] }) {
+function Report({ companyId, period, mode, markEdited }: { markEdited: () => void; companyId: string; period: string; mode: Scenario["mode"] }) {
   const [book, setBook] = useState<Book | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [settings, setSettings] = useState(defaults);
   const [confirmation, setConfirmation] = useState("");
+  const docsRef = useRef<HTMLDetailsElement>(null);
   const [filter, setFilter] = useState("cost");
   const [limit, setLimit] = useState(30);
   const cit = mode === "cit",
@@ -285,13 +327,15 @@ function Report({ companyId, period, mode }: { companyId: string; period: string
   const s = useMemo(() => ({ ...settings, mode }), [settings, mode]);
   const data = useMemo(() => (book ? statement(book, s) : null), [book, s]);
   const change = (patch: Partial<Scenario>) => {
+    markEdited();
     setConfirmation("");
     setSettings((prev) => ({ ...prev, ...patch }));
   };
   function refresh() {
     setBook(null);
     setError("");
-    change({ overrides: {} });
+    setConfirmation("");
+    setSettings(prev => ({ ...prev, overrides: {} }));
     setRevision((n) => n + 1);
   }
   useEffect(() => {
@@ -324,28 +368,34 @@ function Report({ companyId, period, mode }: { companyId: string; period: string
       filter === "all" ||
       (filter === "sale" && d.sale) ||
       (filter === "cost" && !d.sale) ||
-      (filter === "review" &&
-        (d.status === "pending" || d.status === "conflict" || (d.status === "accepted" && d.used === null))),
+      (filter === "review" && needsReview(d)),
   );
+  function showDocuments(review: boolean) {
+    setFilter(review ? "review" : "all");
+    setLimit(30);
+    const list = docsRef.current;
+    if (!list) return;
+    list.open = true;
+    list.querySelector("summary")?.focus({ preventScroll: true });
+    list.scrollIntoView({ block: "start" });
+  }
   const year = period.slice(0, 4);
   const sheet = book.sheet;
   const form = flat ? "PIT-28" : mode === "skala" ? "PIT-36" : "PIT-36L";
   const insured = !["ulga_na_start", "none"].includes(s.scheme);
-  const cards: [string, number][] = [
-    ["Przychód", data.revenueNet],
-    [flat ? "Koszty informacyjnie" : "Koszty", data.costsNet],
-    [flat ? "Ryczałt za miesiąc" : cit ? "Zaliczka CIT" : "Zaliczka PIT", data.incomeTax],
-    ...(!cit
-      ? ([
-          ["Społeczne z FP i FS", data.social],
-          ["Zdrowotna", data.health],
-        ] as [string, number][])
-      : []),
-    ["Saldo VAT orientacyjnie", data.vatBalance],
-  ];
   return (
     <>
-      <Card className="space-y-4 p-4">
+      <TaxOverview book={book} data={data} mode={mode} onDocuments={showDocuments} />
+      {data.issues.length > 0 && (
+        <div role="alert" className="space-y-1 rounded-xl border border-amber-500/60 bg-amber-500/5 p-4">
+          <strong>Wynik częściowy · sprawdź przed rozliczeniem</strong>
+          {data.issues.map((t) => (
+            <p key={t}>{t}</p>
+          ))}
+        </div>
+      )}
+      <Card id="tax-settings" tabIndex={-1} className="scroll-mt-24 space-y-4 p-4">
+        <h2 className="text-base font-semibold">Założenia prognozy</h2>
         <div className={grid}>
           {cit ? (
             <label>
@@ -448,11 +498,13 @@ function Report({ companyId, period, mode }: { companyId: string; period: string
         {!cit && (
           <p className={muted}>
             <a className={link} href={sheet.source} target="_blank" rel="noopener noreferrer">
-              Stawki ZUS ↗
+              {sheet.status === "statutory" ? "Podstawa składek 2027 ↗" : "Stawki ZUS ↗"}
             </a>{" "}
             ·{" "}
             {sheet.status === "confirmed"
               ? "Potwierdzone " + new Date(sheet.checkedAt!).toLocaleString("pl-PL")
+              : sheet.status === "statutory"
+                ? "Prognoza na 2027 r. na podstawie ogłoszonych parametrów. Sprawdź zasady przed rozliczeniem."
               : sheet.status === "archive"
                 ? "Tabela archiwalna 2025"
                 : sheet.status === "offline"
@@ -461,28 +513,6 @@ function Report({ companyId, period, mode }: { companyId: string; period: string
           </p>
         )}
       </Card>
-      {data.issues.length > 0 && (
-        <div role="alert" className="space-y-1 rounded-xl border border-amber-500/60 bg-amber-500/5 p-4">
-          <strong>Wynik częściowy · sprawdź przed rozliczeniem</strong>
-          {data.issues.map((t) => (
-            <p key={t}>{t}</p>
-          ))}
-        </div>
-      )}
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {cards.map(([label, value]) => (
-          <Card key={label} className="min-w-0 p-4">
-            <p className={muted}>{label}</p>
-            <p className="mt-1 break-words text-xl font-semibold tabular-nums">{money(value)}</p>
-          </Card>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/40 p-4">
-        <span>
-          {data.issues.length ? "Suma częściowa" : "Prognozowana suma"} za {period} z dodatnim saldem VAT
-        </span>
-        <strong className="break-all text-xl">{money(data.total)}</strong>
-      </div>
       {!cit && <TaxDocuments companyId={companyId} book={book} scenario={s} />}
       {!cit && <Compare book={book} scenario={s}/>}
       {!cit && <Payments period={period} paid={s.paid} update={(paid) => change({ paid })} />}
@@ -511,7 +541,7 @@ function Report({ companyId, period, mode }: { companyId: string; period: string
           Otwórz dokument, sprawdź oryginał i zatwierdź go. Po powrocie odśwież dane. To wyczyści kwoty ręczne
           dokumentów. Pominięte duplikaty · {data.duplicates}.
         </p>
-        <details className="space-y-3">
+        <details ref={docsRef} className="scroll-mt-24 space-y-3">
           <summary className="cursor-pointer font-medium">
             Przejrzyj sprzedaż i koszty ({data.documents.length})
           </summary>
@@ -613,8 +643,9 @@ function Report({ companyId, period, mode }: { companyId: string; period: string
           </Button>
         </Card>
       )}
-      <details className={section}>
+      <details id="tax-steps" className={section + " scroll-mt-24"}>
         <summary className="cursor-pointer font-medium">Sprawdź obliczenia</summary>
+        {data.total === null && <p>{data.issues[0]}</p>}
         {data.steps.map((step, i) => (
           <div className="border-t pt-2" key={i}>
             <p className="flex flex-wrap justify-between gap-2">

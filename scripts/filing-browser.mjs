@@ -114,6 +114,32 @@ export async function checkFilings({ page, errors, api, companyId, owner, other 
   console.log(
     "PASS annual cut-off in Warsaw, stale data rejection, PIT-36 with PIT/B using actual isolated ledger",
   );
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto("/tax-estimate?month=2027-02&mode=skala");
+  await expect(page.getByText("Prognozowana suma za 2027-02")).toBeVisible();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await page.getByText("Ile zostanie na koncie?").click();
+  await page.getByLabel("Saldo konta (zł)").fill("2567,89");
+  await expect(page.getByText(/^Zostanie /)).toBeVisible();
+  await page.getByLabel("Inne wydatki do zapłaty (zł)").fill("300");
+  await expect(page.getByText(/^Zabraknie /)).toBeVisible();
+  assert.ok(!requests.some(r => r.includes("2567,89")));
+  assert.ok(!(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]).includes("2567,89"))));
+  page.once("dialog", dialog => dialog.dismiss());
+  await choose("Poprzedni miesiąc").click();
+  await expect(page.locator("#tax-period")).toHaveValue("2027-02");
+  page.once("dialog", dialog => dialog.accept());
+  await choose("Poprzedni miesiąc").click();
+  await expect(page.getByText(/Uzupełnij dochód za grudzień/)).toBeVisible();
+  await choose("Przejdź do deklaracji").click();
+  await choose("ZUS DRA").click();
+  await expect(page.getByText(/Eksport XML ZUS DRA za ten rok/)).toBeVisible();
+  await choose("Poprzedni miesiąc").click();
+  await expect(page.locator("#tax-period")).toHaveValue("2026-12");
+  await page.goto("/tax-estimate?month=2027-02&mode=ryczalt");
+  await expect(page.getByText("Brak podstawy GUS")).toBeVisible();
+  await expect(page.getByText("Ile zostanie na koncie?")).toHaveCount(0);
+  console.log("PASS tax year transition, unsaved edits, local preview, missing GUS and XML guards");
   assert.deepEqual(errors, []);
   console.log(
     "PASS DRA download, invalid PESEL, no personal fields in requests/storage, small screen, PIT, disabled MF and JPK",
