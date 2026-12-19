@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { ApiError, handleApiError, json, readJson } from "@/lib/api";
-import { performIncomingSync } from "../sync-incoming/route";
+import { performIncomingSync } from "@/lib/ksef/receipts";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

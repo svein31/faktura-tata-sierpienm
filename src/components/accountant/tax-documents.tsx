@@ -8,6 +8,7 @@ import { FilingGateway } from "@/components/assistant/filing-gateway";
 import { warsawDate } from "@/lib/scheduling";
 import { formatMoney } from "@/lib/format";
 import { statement, type Book, type Scenario } from "@/lib/tax/statement";
+import {compareDra} from "@/lib/tax/review";
 import { draBlock, draTitles, draXml } from "@/lib/tax/dra";
 import { annualXml, pitForms } from "@/lib/tax/pit-annual";
 
@@ -92,6 +93,7 @@ function Schedule({ flat }: { flat: boolean }) {
 }
 function DocumentForm({ book, scenario: s, companyId, pit }: { pit: boolean } & Props) {
   const [confirmed, confirm] = useState(false);
+  const [actual,enter]=useState(["","",""]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
@@ -105,6 +107,7 @@ function DocumentForm({ book, scenario: s, companyId, pit }: { pit: boolean } & 
   const flat = s.mode === "ryczalt";
   const data = statement(book, s);
   const r = data.result;
+  const difference=!pit&&r?compareDra([r.zusSocialTotal-r.zusLabourFund,r.zusLabourFund,r.zusHealth],actual):null;
   const block =
     (period.startsWith("2027-") && "Prognoza na 2027 r. Eksport XML " + name + " za ten rok jest niedostępny.") ||
     (pit
@@ -139,7 +142,7 @@ function DocumentForm({ book, scenario: s, companyId, pit }: { pit: boolean } & 
           ["Łącznie", r.zusTotal],
         ];
   async function download(formElement: HTMLFormElement) {
-    if (active.current || block) return;
+    if (active.current || block || difference || !confirmed) return;
     const controller = (active.current = new AbortController());
     const values = new FormData(formElement);
     const get = (name: string) => String(values.get(name) ?? "").trim();
@@ -219,12 +222,19 @@ function DocumentForm({ book, scenario: s, companyId, pit }: { pit: boolean } & 
           </div>
         ))}
       </dl>}
+      {!pit&&r&&<details className="space-y-3">
+        <summary className="cursor-pointer font-medium">Porównaj z kwotami z ePłatnika</summary>
+        <p>Wpisz kwoty za ten sam miesiąc. Różnice pokazują kwotę z ePłatnika pomniejszoną o prognozę. Aby zrezygnować z porównania, wyczyść wszystkie trzy pola.</p>
+        <div className={grid}>{actual.map((value,i)=><label key={i}>{totals[i][0]} z ePłatnika (zł)<Input inputMode="decimal" autoComplete="off" disabled={busy} value={value} onChange={e=>{confirm(false);enter(actual.map((v,j)=>i===j?e.target.value:v))}}/></label>)}</div>
+        {difference===""&&<p role="status">Wszystkie trzy kwoty są zgodne.</p>}
+      </details>}
       <p>
         {pit
           ? "Pierwsze zeznanie indywidualne. Tylko jedna polska JDG, pełny rok, rozliczenia miesięczne, bez innych dochodów, ulg i zmian remanentu. " +
             (flat ? "Jedna stawka dla całej działalności." : "Składki społeczne odliczane poza kosztami.")
           : "Pierwsza deklaracja (01) za pełny miesiąc, tylko za siebie. Sprawdź chorobowe, fundusze, stopę wypadkową oraz podstawę zdrowotnej. Pracowników, zasiłki, przerwy i korekty rozlicz w ePłatniku."}
       </p>
+      {difference && <p role="status" className="rounded-lg border p-3 text-finance-warning">Porównanie z ePłatnikiem · {difference}. Wyjaśnij różnice przed pobraniem XML.</p>}
       {block ? (
         <p role="status" className="rounded-lg border p-3">
           {block}
@@ -309,7 +319,7 @@ function DocumentForm({ book, scenario: s, companyId, pit }: { pit: boolean } & 
                 {error}
               </p>
             )}
-            <Button type="submit" disabled={!confirmed || busy}>
+            <Button type="submit" disabled={!confirmed || busy || !!difference}>
               <Download size={16} />
               {busy ? "Sprawdzam dane…" : "Pobierz " + name + " XML"}
             </Button>

@@ -2,6 +2,21 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { expect } from "@playwright/test";
 export async function checkFilings({ page, errors, api, companyId, owner, other }) {
+  const sheet = "/api/tax-estimate/income?year=2026&kind=PKPIR&companyId=" + companyId;
+  const receipt = "/api/ksef/receipts";
+  for (const path of [sheet, receipt+"?companyId="+companyId, "/api/assistant/customers?companyId="+companyId])
+    await api(other, path, null, 403);
+  const draft = {work:{rows:[],assets:[],start:"0",end:"0"},revision:0};
+  await api(other, sheet, draft, 403, "PUT");
+  assert.equal((await api(owner, sheet)).revision, 0);
+  assert.equal((await api(owner, sheet, draft, 200, "PUT")).revision, 1);
+  await api(owner, sheet, draft, 409, "PUT");
+  assert.deepEqual((await api(owner, sheet)).work, draft.work);
+  assert.equal((await api(owner, sheet.replace("PKPIR","EWP"))).revision, 0);
+  assert.equal((await api(owner, receipt+"?companyId="+companyId)).interval, 0);
+  await api(owner, receipt, {companyId,action:"schedule",interval:2,confirm:false}, 400);
+  await api(owner, receipt, {companyId,action:"schedule",interval:0});
+  await api(owner, receipt+"/process", {}, 401);
   const gateway = "/api/assistant/filings?companyId=" + companyId;
   const denied = await api(other, gateway, null, 403);
   assert.ok(!("setup" in denied) && !JSON.stringify(denied).includes(owner.id));

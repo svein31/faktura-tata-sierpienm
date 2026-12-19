@@ -39,14 +39,14 @@ const icons: Record<string, typeof FileText> = {
 };
 // This search runs locally and only on the current company’s navigation.
 const hints: Record<string, string> = {
-  "/dashboard/assistant":"prognoza przelewy koszty duplikaty próbny import csv",
+  "/dashboard/assistant":"prognoza przelewy koszty duplikaty próbny import csv symulacja leasing rentowność klienci marża płynność",
   "/documents": "skan wgraj zdjęcie plik pdf import rachunek koszt",
-  "/tax-estimate": "PIT ZUS składki podatek podatki ryczałt liniowy skala B2B",
+  "/tax-estimate": "PIT ZUS składki podatek podatki ryczałt liniowy skala B2B KPiR JPK_PKPIR JPK_EWP JPK_ST ewidencja środki trwałe DRA ePłatnik",
   "/accountant": "księgowa księgowej miesiąc paczka eksport",
   "/cost-reviews": "zatwierdź akceptacja kosztów",
   "/finances": "wpłaty przelewy wyciągi płatności",
   "/settings/account": "hasło abonament subskrypcja pro plan bezpieczeństwo 2fa",
-  "/ksef": "wysyłka upo token konfiguracja",
+  "/ksef": "wysyłka upo token konfiguracja odbiór harmonogram certyfikat XAdES",
   "/settings/team": "zaproszenia dostęp pracownik",
 };
 const normalize = (text: string) =>

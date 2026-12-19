@@ -153,11 +153,11 @@ try {
     } catch {}
     await new Promise((r) => setTimeout(r, 200));
   }
-  async function api(actor, path, data, status = 200) {
+  async function api(actor, path, data, status = 200, method = data ? "POST" : "GET") {
     console.log("Request", path, status);
     const res = await fetch(base + path, {
       signal: AbortSignal.timeout(20000),
-      method: data ? "POST" : "GET",
+      method,
       headers: { Origin: base, "Content-Type": "application/json", Cookie: "auth_session=" + actor.token },
       body: data ? JSON.stringify(data) : undefined,
     });

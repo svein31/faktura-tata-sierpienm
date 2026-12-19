@@ -57,13 +57,13 @@ export function CategoryHint({
   useEffect(() => {
     if (!key) return;
     const c = new AbortController();
-    const timer = setTimeout(() => void check("lookup", c.signal), 400);
+    const timer = setTimeout(() => void check(/^\d{10}$/.test(String(nip||"").replace(/\D/g,"")) ? "suggest" : "lookup", c.signal), 400);
     return () => {
       clearTimeout(timer);
       c.abort();
     };
     // The parent keys this form by company and input values.
-  }, [key, companyId]);
+  }, [key, companyId, nip]);
   if (!contractorName) return null;
   const suggestion = state?.category || state?.prediction?.category;
   return (

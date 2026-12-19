@@ -57,3 +57,7 @@ test('server diagnostic sink receives only safe metadata and its failure cannot 
 test('expected framework redirects and access outcomes are distinct from real server failures',()=>{
  const {expectedFrameworkError}=require('../../src/lib/product-diagnostics.ts');for(const digest of ['NEXT_REDIRECT;replace;/login;307;','NEXT_HTTP_ERROR_FALLBACK;404','NEXT_HTTP_ERROR_FALLBACK;403'])assert.equal(expectedFrameworkError({digest}),true);for(const error of [new Error('NEXT_REDIRECT'),{digest:'real-server-failure'},null,{digest:42},{digest:'NEXT_HTTP_ERROR_FALLBACK;500'}])assert.equal(expectedFrameworkError(error),false);
 });
+
+test('empty chart places zero on the baseline and never shows a negative scale', () => {
+ assert.deepEqual(revenueDomain([{net:0,gross:0}]),{low:0,high:1,range:1});
+});

@@ -56,9 +56,12 @@ export async function POST(req: Request) {
     }
     const meta = { write: role === "owner" && !!key, version: rule?.id ?? null, category: rule?.result ?? null };
     if (rule || b.action === "lookup") return json(meta);
+    const verifiedNip=String(b.nip||"").replace(/\D/g,"");
+    const automatic=b.action==="suggest";
+    if(automatic&&!/^\d{10}$/.test(verifiedNip))return json(meta);
     const examples = await prisma.expense.findMany({
-      where: { companyId: company.id, workflowStatus: { in: ["verified", "sent_to_accountant"] } },
-      select: { contractorName: true, nip: true, totalGross: true, currency: true, category: true },
+      where: { companyId: company.id,...(automatic?{OR:[{nip:verifiedNip},{contractorNip:verifiedNip}]}:{}), workflowStatus: { in: ["verified", "sent_to_accountant"] } },
+      select: { contractorName: true, nip: true, contractorNip:true,totalGross: true, currency: true, category: true },
       orderBy: { issueDate: "desc" },
       take: 500,
     });
@@ -71,7 +74,7 @@ export async function POST(req: Request) {
           currency: String(b.currency || ""),
           totalGross: Number(String(b.totalGross || "").replace(",", ".")),
         },
-        examples,
+        examples.map(e=>({...e,nip:e.contractorNip||e.nip})),
       ),
     });
   } catch (e) {

@@ -421,6 +421,18 @@ export class KsefClient {
       },
     });
 
+    return this.finishAuth(initRes);
+  }
+
+  public async loginWithSignedChallenge(xml: string): Promise<KsefSessionInitResult> {
+    if (this.environment === "demo") throw new KsefApiError("Wybierz test lub produkcję.", 400);
+    const init = await this.request("/auth/xades-signature", {
+      method: "POST", headers: { "Content-Type": "application/xml" }, body: xml,
+    });
+    return this.finishAuth(init);
+  }
+
+  private async finishAuth(initRes: any): Promise<KsefSessionInitResult> {
     const referenceNumber: string = initRes.referenceNumber;
     const opToken: string = initRes.authenticationToken?.token ?? initRes.authenticationToken ?? "";
     const opValidUntil: string = initRes.authenticationToken?.validUntil ?? new Date(Date.now() + 10 * 60_000).toISOString();
@@ -452,7 +464,7 @@ export class KsefClient {
 
     if (statusCode !== 200) {
       throw new KsefApiError(
-        `Uwierzytelnianie KSeF nie powiodło się (kod odpowiedzi KSeF: ${statusCode}). Sprawdź poprawność tokena i uprawnienia dla NIP ${cleanNip}.`,
+        `Uwierzytelnianie KSeF nie powiodło się (kod odpowiedzi KSeF: ${statusCode}). Sprawdź dane logowania i uprawnienia firmy.`,
         401,
         "AUTH_FAILED"
       );

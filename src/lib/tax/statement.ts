@@ -1,3 +1,4 @@
+import { unusualAmounts } from "./review";
 import type { TaxationForm, ZusScheme } from "../types";
 import { calculateTaxes } from "./calculator";
 import { emptyPayments, type Paid } from "./payments";
@@ -168,6 +169,7 @@ export function statement(book: Book, s: Scenario) {
     const income = roundToZloty(Math.max(0, revenueYtd - costsYtd - s.loss));
     const tax = roundToZloty((income * s.cit) / 100),
       incomeTax = Math.max(0, tax - s.advances);
+    issues.push(...unusualAmounts(revenueYtd,incomeTax,0,0,vatBalance,s.advances));
     return {
       ...base,
       incomeTax,
@@ -216,6 +218,7 @@ export function statement(book: Book, s: Scenario) {
     vatDue: Math.max(0, vatBalance),
     deferSmallAdvance: s.defer,
   });
+  issues.push(...unusualAmounts(revenueYtd,result.pitAdvanceRounded,result.zusSocialTotal,result.zusHealth,vatBalance,s.advances));
   return {
     ...base,
     result,

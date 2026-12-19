@@ -69,3 +69,33 @@ Właściciel z aktywnym PIT może rozwinąć „JPK · wysyłka wyłączona”. 
 Profil MF-2025 używa publicznego certyfikatu szyfrującego MF dla produkcji. Jego ważność kończy się 7 lipca 2027 o 10.34 UTC. Przed tym terminem porównaj DER i PEM z [publikacji MF](https://podatki.gov.pl/podatki-firmowe/jednolity-plik-kontrolny/jpk_vat/pliki-do-pobrania-jpk-vat), zaktualizuj certyfikat, odcisk SHA-256 i konfigurację, przetestuj nowe dane. Po wygaśnięciu albo przy błędnym odcisku bramka nie udostępnia wysyłki JPK. Certyfikat szyfrujący MF jest odrębny od podpisu osoby wysyłającej.
 
 Sprawdź NIP, okres, tryb oraz kwotę P_51 w źródłowym XML z zakończonego okresu. Przy JPK_V7K w dwóch pierwszych miesiącach kwartału kontroluj ewidencję. Podpisz wyłącznie metadane InitUpload, bez zmieniania ich treści. Po wczytaniu podpisu porównaj podsumowanie, wpisz frazę wraz z okresem i kwotą lub słowem EWIDENCJA, a następnie zatwierdź. Program wyświetla wartość z pliku i nie potwierdza jej poprawności podatkowej. W razie niezgodności przerwij operację. Sprawdź status i zachowaj UPO. Status 423 oznacza brak wymaganych atrybutów certyfikatu podpisu.
+
+## Odbiór zakupów KSeF
+
+W profilu firmy sprawdź NIP i zapisane środowisko. Wybierz **KSeF → Odbiór zakupów dla firmy**. Ustawieniami zarządza właściciel po ponownym potwierdzeniu tożsamości, jeżeli wymaga tego sesja.
+
+- **Sesja odbioru z certyfikatem** pobiera wyzwanie z KSeF. Podpisz XML lokalnie w formacie XAdES z podpisem osadzonym w dokumencie i wczytaj wyłącznie podpisany XML w ciągu 9 minut. Nie wgrywaj klucza ani hasła. Po potwierdzeniu przez KSeF wybierz **Pobierz zakupy (FZ)**. To czasowa sesja odbioru tej firmy.
+- **Harmonogram serwerowy** działa niezależnie od otwartej karty. Wymaga tokena firmy z prawem odczytu. Włącz go osobno dla wybranej firmy i sprawdź datę ostatniego poprawnego odbioru. Możesz go wyłączyć z tego samego panelu. Pierwsze pobranie obejmuje 30 dni. Ponowienie korzysta z ostatniego udanego zakresu i pięciominutowej zakładki. Po zmianie danych firmy sprawdź ustawienia ponownie.
+- Zakupy trafiają do sprawdzenia. Porównaj nabywcę, kwoty i status dokumentu, zanim zatwierdzisz koszt. Korzystaj z oddzielnej firmy dla środowiska testowego. Połączenie z KSeF nie daje dostępu do eZUS ani do Twojego e-PIT.
+
+Na Netlify funkcja `fakturo-ksef-receipts` sprawdza co minutę, które firmy mają termin odbioru. Wymaga zgodnego `CRON_SECRET` w funkcji i aplikacji oraz poprawnego adresu HTTPS `APP_URL` lub `URL`. Dla dużych instalacji zapewnij indeks `KsefReceiptPlan.nextRun` z modelu Prisma. `KSEF_PAUSE_RECEIPTS=true` wstrzymuje nowe pobrania. Po błędzie następuje ponowienie po 15 minutach. Sprawdź uprawnienia, token i zamknięte okresy. Wynik niepełny albo ucięta lista nie przesuwa kursora. Dostępność tokena i konfiguracji sprawdź osobno od rzeczywistej daty odbioru.
+
+## Roczna ewidencja JDG i pliki do kontroli
+
+1. W **PIT, ZUS i CIT** wybierz rok i formę opodatkowania. Skala i liniowy otwierają księgę przychodów i rozchodów. Ryczałt otwiera ewidencję przychodów. Arkusz obejmuje cały rok, nawet przy wybranym pojedynczym miesiącu.
+2. Uzgodnij dokumenty, skany i koszty. Sprawdź w każdym wpisie datę, kontrahenta, kwotę w PLN, opis i klasyfikację lub stawkę. Uzupełnij brakujące pozycje, uzasadnij pominięcia i zatwierdź wpisy. W księdze wpisz oba remanenty. Przy zmianie dokumentu ponownie sprawdź jego propozycję.
+3. **Zapisz arkusz firmy** zapisuje wspólną wersję dla firmy, roku i rodzaju ewidencji. Zapis jest dostępny dla właściciela lub księgowego z prawem eksportu. W razie konfliktu uzgodnij zmiany przed odświeżeniem. Zapis nie modyfikuje źródeł, prognozy ani zamkniętych okresów.
+4. W **Środki trwałe** uzupełnij dane z własnej ewidencji. Obsługiwane są czynne środki rzeczowe z faktur VAT bez zbycia, zmian wartości i reklasyfikacji. Odpisów nie dopisujemy automatycznie do kosztów.
+5. W **Przygotuj XML do sprawdzenia** uzupełnij dane podatnika i kod urzędu. Po potwierdzeniu pobierz szkic JPK_PKPIR(3), JPK_EWP(4) albo JPK_ST(1). Dane osobowe z tego formularza nie są zapisywane z arkuszem. Przy otwartym roku plik obejmuje niepełne dane. Eksport niczego nie podpisuje i nie przesyła. To oddzielny proces od JPK VAT.
+
+Arkusz służy do sprawdzania standardowych rozliczeń jednej krajowej JDG. Przy przypadkach szczególnych, np. kasowym PIT, wielu stawkach na jednym dokumencie, zbyciu środków trwałych czy korekcie złożonego pliku, uzgodnij ewidencję z księgowym. Walidacja przykładowych XML względem [struktur MF](https://www.gov.pl/web/kas/struktury-jpk-w-podatkach-dochodowych) sprawdza strukturę pliku. Zasady rozliczenia i kompletność danych wymagają osobnej weryfikacji. Testy korzystają z lokalnych kopii schematów z podmienionymi ścieżkami importów.
+
+W **ZUS DRA → Porównaj z kwotami z ePłatnika** wpisz trzy kwoty za ten sam miesiąc. Dodatnia różnica oznacza wyższą kwotę w ePłatniku. Niekompletne lub rozbieżne porównanie blokuje pobranie DRA. Sprawdź podstawy, okres i założenia przed kontynuowaniem. Zakres eksportu DRA pozostaje ograniczony do obsługiwanych przypadków z 2026 roku.
+
+## Asystent i pulpit
+
+W **Asystent firmy → Decyzje finansowe** wpisz saldo początkowe i sprawdź założenia miesięczne w PLN. Symulacja obejmuje 12 miesięcy. Brak dokumentów w miesiącu obniża średnią z trzech pełnych miesięcy. Porównaj scenariusz z wariantem bez zmiany. Sprawdzenie płynności przez 90 dni korzysta osobno z terminów płatności. Symulacja nie tworzy operacji ani przelewów.
+
+Rentowność dotyczy maksymalnie 30 ostatnio aktualizowanych projektów. Zestawienie obejmuje projekty w PLN, które można przypisać do jednego klienta. Sprawdź pominięcia, koszty pracy i oznaczenia niepełnych danych. Informacja o opóźnieniu wymaga dostępu do wpłat i opiera się na jednoznacznie opłaconych fakturach.
+
+Przed importem CSV sprawdź proponowane kolumny, sumy walut i powtórzenia. W OCR sugestia kategorii wymaga akceptacji. Wyszukiwarka menu rozpoznaje m.in. KPiR, leasing i certyfikat. Na pulpicie ukrywanie kwot obejmuje też podsumowanie netto i wykres.

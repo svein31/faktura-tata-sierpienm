@@ -1,3 +1,4 @@
+import {history,gaps} from "./decision";
 import { safeguards, outlook } from "./outlook";
 import { comparison } from "./advice";
 import { addCalendarDays } from "../scheduling";
@@ -339,6 +340,7 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
   });
   return {
     outlook: outlook(documents, today),
+    history:history(documents,today), numbering:gaps(documents),
     comparison: comparison(documents, today),
     months,
     subscriptions: subscriptions.slice(0, 100),
