@@ -106,6 +106,7 @@ function DocumentForm({ book, scenario: s, companyId, pit }: { pit: boolean } & 
   const data = statement(book, s);
   const r = data.result;
   const block =
+    (period.startsWith("2027-") && "Prognoza na 2027 r. Eksport XML " + name + " za ten rok jest niedostępny.") ||
     (pit
       ? period !== "2026-12"
         ? "Wybierz grudzień 2026, aby sprawdzić pełny rok."
@@ -203,21 +204,21 @@ function DocumentForm({ book, scenario: s, companyId, pit }: { pit: boolean } & 
     <div className="space-y-4 border-t pt-4">
       <div>
         <h3 className="font-semibold">
-          {name} {pit ? "(" + variant + ") " + (flat ? "" : "z PIT/B (23)") : "· KEDU 5.7"}
+          {name} {period.startsWith("2027-") ? "· prognoza" : pit ? "(" + variant + ") " + (flat ? "" : "z PIT/B (23)") : "· KEDU 5.7"}
         </h3>
         <p className={muted}>
           {book.company} · NIP {book.nip || "do uzupełnienia"} · {pit ? "od stycznia do " : ""}
           {period}
         </p>
       </div>
-      <dl className="grid gap-3 rounded-xl bg-muted/50 p-3 sm:grid-cols-2 lg:grid-cols-4">
+      {!!totals.length && <dl className="grid gap-3 rounded-xl bg-muted/50 p-3 sm:grid-cols-2 lg:grid-cols-4">
         {totals.map(([title, n]) => (
           <div key={title} className="min-w-0">
             <dt className={muted}>{title}</dt>
             <dd className="break-words font-semibold tabular-nums">{money(n)}</dd>
           </div>
         ))}
-      </dl>
+      </dl>}
       <p>
         {pit
           ? "Pierwsze zeznanie indywidualne. Tylko jedna polska JDG, pełny rok, rozliczenia miesięczne, bez innych dochodów, ulg i zmian remanentu. " +
@@ -333,7 +334,7 @@ function DocumentForm({ book, scenario: s, companyId, pit }: { pit: boolean } & 
 export function TaxDocuments(props: Props) {
   const [tab, setTab] = useState("");
   return (
-    <section className="min-w-0 space-y-3 rounded-xl border bg-card p-4">
+    <section id="tax-forms" tabIndex={-1} className="min-w-0 scroll-mt-24 space-y-3 rounded-xl border bg-card p-4">
       <h2 className="flex items-center gap-2 text-base font-semibold">
         <FileCheck2 size={19} className="text-primary" />
         Dokumenty do sprawdzenia

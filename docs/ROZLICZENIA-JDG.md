@@ -1,5 +1,20 @@
 # Kontrola PIT, ZUS DRA i JPK
 
+## Prognoza miesiąca
+
+Wybierz firmę, miesiąc i formę opodatkowania. Przejrzyj kwoty pod wykresem. Dodatnie saldo VAT zwiększa prognozę. Ujemnego salda program nie traktuje jako dostępnych pieniędzy. Przychód i koszty dotyczą miesiąca, a lista dokumentów obejmuje okres od stycznia.
+
+1. W panelu **Rozliczenie krok po kroku** otwórz pozycje do weryfikacji. Jeśli wszystkie są rozstrzygnięte, skrót otwiera pełną listę. Liczba skanów dotyczy całej skrzynki firmy.
+2. Sprawdź założenia, opłacone składki i zaliczki. W styczniu podaj dochód z grudnia do wyliczenia zdrowotnej na skali lub podatku liniowym. Podgląd nie pobiera go sam.
+3. **Jak wyliczono kwoty?** otwiera szczegóły. **Ile zostanie na koncie?** odejmuje od wpisanego salda całą prognozę i dodatkowe wydatki. Użyj tej symulacji tylko wtedy, gdy żadna pozycja z prognozy nie została jeszcze opłacona. Nie dodawaj ponownie tych samych płatności. Kwoty symulacji pozostają w pamięci widoku. Przy brakach lub otwartych skanach program ukryje symulację.
+4. **Przejdź do deklaracji** otwiera sekcję dokumentów JDG. Samo przejście niczego nie wysyła. Przed zmianą okresu dokończ pracę z ręcznie wpisanymi danymi.
+
+## Zakres prognozy na rok 2027
+
+Wykorzystano ogłoszone parametry z [Dz.U. 2026 poz. 1213](https://www.dziennikustaw.gov.pl/D2026000121301.pdf), [M.P. 2026 poz. 1098](https://www.dziennikustaw.gov.pl/M2026000109801.pdf) i [M.P. 2026 poz. 1163](https://eli.gov.pl/api/acts/MP/2026/1163/text.pdf). Prognoza zakłada kontynuację obsługiwanych zasad. Dla skali i podatku liniowego minimum zdrowotnej za styczeń wynosi 432,54 zł, od lutego prognoza wynosi co najmniej 445,50 zł.
+
+Dla ryczałtu ze zdrowotną potrzebna jest zweryfikowana podstawa GUS za IV kwartał 2026. Do aktualizacji tabeli przez zespół program pokazuje dane dokumentów bez łącznej prognozy i szkicu PIT. API podsumowania zwraca wtedy 422. Nie przenosimy stawek z innych lat. Eksport XML PIT i DRA w tym module pozostaje ograniczony do obsługiwanych okresów 2026. Rozliczenie roczne za 2026 otwieraj pod grudniem 2026 także po Nowym Roku.
+
 ## Pierwsza próba bez wysyłki
 
 1. Wybierz własną firmę i zamknięty miesiąc 2026 r., np. listopad. W zakładce PIT, ZUS i CIT sprawdź formę opodatkowania, składki, kwoty zapłacone oraz źródło stawek. Konto eZUS pozostaje po stronie płatnika.

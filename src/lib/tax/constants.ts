@@ -48,7 +48,7 @@ export interface TaxYearParams {
    * z wypłatami z zysku w IV kwartale roku poprzedniego (GUS) — baza podstawy
    * składki zdrowotnej dla ryczałtu (art. 81 ust. 2e ustawy o świadczeniach).
    */
-  enterpriseAverageWageQ4: number;
+  enterpriseAverageWageQ4: number | null;
 
   // ── Podstawy składek społecznych ────────────────────────────────────────
   /** Duży ZUS — 60 % prognozowanego przeciętnego wynagrodzenia (art. 18 ust. 8 u.s.u.s.). */
@@ -259,23 +259,42 @@ export const TAX_YEAR_PARAMS: Record<number, TaxYearParams> = {
     linearHealthDeductionLimit: 14100.0,
     healthMinBaseFromFebruary: 4806.0,
   },
+  // Dz.U. 2026 poz. 1213, M.P. 2026 poz. 1098 i 1163.
+  // Prognoza. Nie przenosimy podstawy dla ryczałtu z poprzedniego roku.
+  2027: {
+    year: 2027,
+    minWage: 4950,
+    projectedAverageWage: 10033,
+    enterpriseAverageWageQ4: null,
+    socialBaseFull: 6019.8,
+    socialBasePreferential: 1485,
+    malyZusPlusMin: 1485,
+    malyZusPlusMax: 6019.8,
+    annualPensionCap: 300990,
+    monthlySicknessCap: 25082.5,
+    linearHealthDeductionLimit: 15100,
+    healthMinBaseFromFebruary: 4950,
+  },
 };
 
-/** Najnowszy rok, dla którego znamy pełny zestaw parametrów. */
-export const LATEST_PARAMS_YEAR = 2026;
+export const LATEST_PARAMS_YEAR = Math.max(...Object.keys(TAX_YEAR_PARAMS).map(Number));
+export const EARLIEST_PARAMS_YEAR = Math.min(...Object.keys(TAX_YEAR_PARAMS).map(Number));
 
-/** Najstarszy rok, dla którego znamy pełny zestaw parametrów. */
-export const EARLIEST_PARAMS_YEAR = 2025;
+export function isForecastPeriod(period: string) {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(period) && Object.hasOwn(TAX_YEAR_PARAMS, period.slice(0, 4));
+}
 
-/**
- * Zwraca parametry dla roku. Dla lat poza zakresem stosuje najbliższy znany
- * rocznik (z zachowaniem `year`), aby kalkulator nigdy nie zwracał zer.
- */
+export function adjacentPeriod(period: string, delta: -1 | 1) {
+  if (!isForecastPeriod(period)) return null;
+  const [year, month] = period.split("-").map(Number);
+  const target = new Date(Date.UTC(year, month - 1 + delta, 1)).toISOString().slice(0, 7);
+  return isForecastPeriod(target) ? target : null;
+}
+
 export function getYearParams(year: number): TaxYearParams {
-  const exact = TAX_YEAR_PARAMS[year];
-  if (exact) return exact;
-  const fallbackYear = year < EARLIEST_PARAMS_YEAR ? EARLIEST_PARAMS_YEAR : LATEST_PARAMS_YEAR;
-  return { ...TAX_YEAR_PARAMS[fallbackYear], year };
+  if (!Number.isInteger(year) || !Object.hasOwn(TAX_YEAR_PARAMS, year))
+    throw new RangeError("Brak stawek dla wybranego roku.");
+  return TAX_YEAR_PARAMS[year];
 }
 
 /**

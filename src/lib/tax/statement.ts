@@ -1,6 +1,7 @@
 import type { TaxationForm, ZusScheme } from "../types";
 import { calculateTaxes } from "./calculator";
 import { emptyPayments, type Paid } from "./payments";
+import { isForecastPeriod } from "./constants";
 import type { Entry } from "./ledger";
 import type { RateSheet } from "./zus-public";
 import { round2, roundToZloty, sumMoney } from "./money";
@@ -57,6 +58,8 @@ export function statement(book: Book, s: Scenario) {
   const { period, sheet, entries } = book;
   const year = Number(period.slice(0, 4)),
     month = Number(period.slice(5));
+  if (!isForecastPeriod(period) || sheet.params.year !== year)
+    throw new RangeError("Sprawdź okres prognozy i rok stawek.");
   const flat = s.mode === "ryczalt",
     cit = s.mode === "cit";
   const issues: string[] = [];
@@ -177,6 +180,13 @@ export function statement(book: Book, s: Scenario) {
         { label: "CIT narastająco", value: tax, formula: s.cit + "%" },
       ],
       warnings: ["Klasyczny CIT. Zweryfikuj prawo do stawki 9% i wyodrębnij zyski kapitałowe."],
+    };
+  }
+  if (flat && s.scheme !== "none" && sheet.params.enterpriseAverageWageQ4 == null) {
+    issues.unshift("Brakuje zweryfikowanej podstawy GUS za IV kwartał " + (year - 1) +
+      " r. dla zdrowotnej na ryczałcie. Do jej uzupełnienia pokazujemy tylko dane z dokumentów.");
+    return {
+      ...base, result: null, incomeTax: null, social: null, health: null, total: null, steps: [], warnings: [],
     };
   }
   const result = calculateTaxes({

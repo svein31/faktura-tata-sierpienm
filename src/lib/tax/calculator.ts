@@ -392,6 +392,8 @@ function computeHealth(
       bracket = `do ${upperRevenue.toLocaleString("pl-PL")} zł → 100 %`;
     }
 
+    if (params.enterpriseAverageWageQ4 == null || !(params.enterpriseAverageWageQ4 > 0))
+      throw new RangeError("Brak podstawy GUS dla składki zdrowotnej na ryczałcie.");
     const base = round2(params.enterpriseAverageWageQ4 * factor);
     return {
       base,
@@ -479,6 +481,8 @@ export function calculateTaxes(input: TaxCalculationInput): TaxCalculationResult
   const year = Math.trunc(input.year);
 
   // Parametry roczne + nadpisania z profilu podatkowego
+  if (input.params?.year != null && input.params.year !== year)
+    throw new RangeError("Rok stawek nie zgadza się z okresem.");
   const params: TaxYearParams = { ...getYearParams(year), ...(input.params ?? {}), year };
 
   const steps: TaxCalculationStep[] = [];
