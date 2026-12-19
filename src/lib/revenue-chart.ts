@@ -5,7 +5,7 @@ export function revenueChartType(value: unknown): RevenueChartType { return type
 export function revenueDomain(points: RevenuePoint[]) {
   const low = Math.min(0, ...points.flatMap(p => [p.net, p.gross]));
   const high = Math.max(0, ...points.flatMap(p => [p.net, p.gross]));
-  return { low, high, range: high - low || 1 };
+  return high === low ? { low: 0, high: 1, range: 1 } : { low, high, range: high - low };
 }
 export function revenuePie(points: RevenuePoint[], field: "net" | "gross") {
   const values = points.map(point => point[field]);

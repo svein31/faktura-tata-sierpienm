@@ -1,4 +1,5 @@
 "use client";
+import {ReceiptPanel} from "@/components/ksef/receipt-panel";
 import { KsefOperationsCard } from "@/components/ksef/operations-card";
 
 import * as React from "react";
@@ -152,6 +153,7 @@ function KsefPageInner() {
 
   // Ustawienia formularza
   const [envDraft, setEnvDraft] = React.useState<KsefEnv>(ksefSafe.environment);
+  const [receiptRevision, refreshReceipts] = React.useState(0);
   const [tokenDraft, setTokenDraft] = React.useState("");
   const [showToken, setShowToken] = React.useState(false);
   const [certDraft, setCertDraft] = React.useState(ksefSafe.certName);
@@ -206,6 +208,7 @@ function KsefPageInner() {
       };
       if (tokenDraft.trim().length > 0) patch.token = tokenDraft.trim();
       await updateKsef(patch);
+      refreshReceipts((v) => v + 1);
       setTokenDraft("");
       toast("success", "Zapisano ustawienia KSeF 2.0", `Środowisko: ${ENV_CONFIG[envDraft].label}`);
     } catch (e) {
@@ -521,6 +524,7 @@ function KsefPageInner() {
       </div>
 
       <KsefOperationsCard />
+      {companyId && <ReceiptPanel key={companyId+":"+receiptRevision} companyId={companyId} />}
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         <span>Faktury na ekranie: {invoices.length}{nextCursor ? "+" : ""}</span>
         {nextCursor && <button type="button" disabled={listLoading} onClick={() => void loadInvoices(nextCursor)} className="font-medium text-primary disabled:opacity-50">{listLoading ? "Wczytywanie…" : "Pokaż kolejne 30"}</button>}
@@ -1123,9 +1127,9 @@ function KsefPageInner() {
                     <Clock className="h-4 w-4" />
                   </div>
                   <div>
-                    <CardTitle className="text-[16px]">Automatyczne Pobieranie Faktur z KSeF (w tle)</CardTitle>
+                    <CardTitle className="text-[16px]">Ustawienia odbioru na koncie użytkownika</CardTitle>
                     <CardDescription>
-                      System może cyklicznie odpytywać bramkę KSeF o nowe faktury kosztowe i powiadamiać Cię e-mailem o nowych dokumentach.
+                      Te ustawienia dotyczą zalogowanego użytkownika. Osobny odbiór po wylogowaniu włącz w sekcji Odbiór zakupów dla firmy.
                     </CardDescription>
                   </div>
                 </div>

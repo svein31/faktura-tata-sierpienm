@@ -1,5 +1,5 @@
 "use client";
-import { convert, fields, mapping, sources } from "@/lib/assistant/migration";
+import { convert, fields, mapping, sources, matchProvider, csvCheck } from "@/lib/assistant/migration";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 export function Mapper({
@@ -16,12 +16,15 @@ export function Mapper({
   const [source, pick] = useState(0);
   const input = mapping(text, kind, source);
   const [map, set] = useState(input.map);
+  const suggested=matchProvider(input.headers);
+  const preview=csvCheck(input,map);
   const [initialOpen] = useState(() => map.slice(0, 4).includes(-1) || (map[4] < 0 && map[5] < 0) || undefined);
   const [error, warn] = useState("");
   const control = "mt-1 h-10 w-full min-w-0 rounded-lg border bg-background px-2";
   return (
     <details className="space-y-3 rounded-xl border p-3" open={initialOpen}>
       <summary className="cursor-pointer font-medium">Dopasuj kolumny · {input.rows.length} wierszy</summary>
+      {suggested>0&&source!==suggested&&<Button variant="subtle" onClick={()=>{pick(suggested);set(mapping(text,kind,suggested).map);invalidate();warn("")}}>Wypróbuj układ {sources[suggested]}</Button>}
       <label className="block">
         Źródło CSV
         <select
@@ -74,6 +77,11 @@ export function Mapper({
             </span>
           </label>
         ))}
+      </div>
+      <div className="space-y-1 rounded-lg bg-muted/50 p-3 break-words">
+        <p>Kontrola CSV · {preview.alerts.length} uwag</p>
+        {!!preview.totals.length&&<p>Suma brutto odczytanych wierszy przed usunięciem powtórzeń · {preview.totals.join(" / ")}</p>}
+        {preview.alerts.slice(0,5).map((text,i)=><p key={i} className="text-finance-warning">{text}</p>)}
       </div>
       <Button
         onClick={() => {

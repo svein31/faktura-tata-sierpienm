@@ -7,6 +7,7 @@ export type Entry = {
   href: string;
   number: string;
   supplier: string;
+  registry?: {nip:string;address:string;reference:string};
   date: string;
   currency: string;
   sale: boolean;

@@ -1265,6 +1265,13 @@ export function InvoiceCreator() {
           </div>
         )}
 
+        <nav aria-label="Przejdź do sekcji faktury" className="no-print grid grid-cols-2 gap-1 rounded-xl border bg-card p-1 sm:grid-cols-4">
+          {[["party", isPurchase ? "Sprzedawca" : "Nabywca"], ["items", "Pozycje"], ["terms", "Płatność"], ["preview", "Podgląd"]].map(([key, label], index) => (
+            <a key={key} href={"#section-" + key} className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg text-xs font-medium hover:bg-primary/10 focus-visible:outline-primary">
+              <span aria-hidden="true" className="grid size-5 place-items-center rounded-full bg-primary/10 text-primary">{index+1}</span>{label}
+            </a>
+          ))}
+        </nav>
         {historyPanel}
         {!editing&&!form.isCorrection&&!isPurchase&&<VatPreference key={form.sellerCompanyId} companyId={form.sellerCompanyId}/>}
         {isKsefRegistered && (
@@ -1522,7 +1529,7 @@ export function InvoiceCreator() {
         </Card>
 
         {/* ── KROK 1: Kontrahent ── */}
-        <Card className="border-border shadow-xs">
+        <Card id="section-party" tabIndex={-1} className="scroll-mt-24 border-border shadow-xs focus-visible:ring-2 focus-visible:ring-primary">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center text-[15px]">
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-bold mr-2">1</span>
@@ -1973,7 +1980,7 @@ export function InvoiceCreator() {
         </Card>
 
         {/* ── KROK 2: Pozycje faktury (zgodnie z kolejnością Kontrahent -> Pozycje -> Płatność) ── */}
-        <Card className="border-border shadow-xs">
+        <Card id="section-items" tabIndex={-1} className="scroll-mt-24 border-border shadow-xs focus-visible:ring-2 focus-visible:ring-primary">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center text-[15px]">
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-bold mr-2">2</span>
@@ -2008,7 +2015,7 @@ export function InvoiceCreator() {
         </Card>
 
         {/* ── KROK 3: Płatność, terminy i parametry ── */}
-        <Card className="border-border shadow-xs">
+        <Card id="section-terms" tabIndex={-1} className="scroll-mt-24 border-border shadow-xs focus-visible:ring-2 focus-visible:ring-primary">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center text-[15px]">
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-bold mr-2">3</span>
@@ -2344,7 +2351,7 @@ export function InvoiceCreator() {
       </div>
 
       {/* ── Podgląd na żywo ── */}
-      <div className="min-w-0 xl:sticky xl:top-24 xl:h-fit">
+      <div id="section-preview" tabIndex={-1} className="min-w-0 scroll-mt-24 xl:sticky xl:top-24 xl:h-fit">
         <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-[13px] font-medium">
             <Eye className="h-4 w-4 text-muted-foreground" /> Podgląd na żywo

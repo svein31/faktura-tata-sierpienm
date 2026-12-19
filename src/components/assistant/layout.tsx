@@ -33,6 +33,9 @@ const compact = [
   "/documents",
   "/finances",
   "/tax-estimate",
+  "/ksef",
+  "/jpk",
+  "/cost-reviews",
   "/accountant",
   "/accountant/portal",
   "/settings/account",
@@ -43,10 +46,7 @@ const compact = [
 const office = [
   ...compact.filter((path) => path !== "/dashboard/assistant"),
   "/dashboard/assistant",
-  "/ksef",
   "/audit",
-  "/jpk",
-  "/cost-reviews",
   "/calendar",
   "/settings/team",
 ];

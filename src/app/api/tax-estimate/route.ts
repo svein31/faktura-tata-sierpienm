@@ -106,10 +106,11 @@ export async function GET(req: Request) {
         i.status !== "draft" &&
         i.documentStatus !== "ready",
     );
+    const registry = q.get("view") === "income";
     const contactIds = [
       ...new Set(
         posted
-          .filter((i) => i.type === "purchase")
+          .filter((i) => registry || i.type === "purchase")
           .map((i) => i.contractorId)
           .filter(objectId),
       ),
@@ -119,7 +120,7 @@ export async function GET(req: Request) {
       contactIds.length
         ? prisma.contractor.findMany({
             where: { ...catalogWhere(company.userId, [companyId]), id: { in: contactIds } },
-            select: { id: true, nip: true, name: true },
+            select: { id: true, nip: true, name: true, address: registry },
           })
         : [],
       reviewIds.length
@@ -151,7 +152,12 @@ export async function GET(req: Request) {
       if (date < dates.gte || date >= dates.lt) continue;
       const meta = i.ksef as { number?: unknown } | null;
       const reference = i.ksefNumber || (typeof meta?.number === "string" ? meta.number : null);
+      const addr = contact?.address as {street?:string;postal?:string;city?:string}|null;
       input.push({
+        ...(registry ? {registry:{
+          address: [addr?.street,addr?.postal,addr?.city].filter(Boolean).join(" "),
+          reference: reference || "", nip: contact?.nip || (!sale ? i.nip || "" : ""),
+        }} : {}),
         id: i.id,
         sale,
         date,
@@ -182,6 +188,7 @@ export async function GET(req: Request) {
       const currency = e.currency.trim().toUpperCase();
       const share = e.vatDeductible === false ? 0 : Math.min(100, Math.max(0, e.vatDeductiblePercent ?? 100));
       input.push({
+        ...(registry ? {registry:{address:"",reference:e.ksefRefNumber||"",nip:e.contractorNip||e.nip||""}}:{}),
         id: e.id,
         sale: false,
         date: e.issueDate,
@@ -211,7 +218,7 @@ export async function GET(req: Request) {
       mode === "cit" ? { status: "archive" as const, source: "", params: getYearParams(year) } : publicRates(year),
     ]);
     const book: Book = { period, company: company.companyName, nip: company.nip, entries, sheet, scans };
-    if (q.get("view") === "book") return json(book);
+    if (registry || q.get("view") === "book") return json(book);
     const s: Scenario = {
       ...defaults(),
       mode: mode as Scenario["mode"],

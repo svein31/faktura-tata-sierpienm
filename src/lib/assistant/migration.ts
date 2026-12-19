@@ -90,3 +90,26 @@ export function convert(input: ReturnType<typeof mapping>, map: number[]) {
   const quote = (s: string) => '"' + s.replaceAll('"', '""') + '"';
   return [fields.join(";"), ...input.rows.map((row) => map.map((i) => quote(row[i] ?? "")).join(";"))].join("\n");
 }
+
+// A unique provider-specific header is a hint, never permission to save an import.
+export function matchProvider(headers:string[]) {
+ const names=headers.map(match);
+ const candidates=[["invoicenumber","grossprice"],["invoiceno","saleinvoicedate","grossvalueincurrency"],["numerpelny","danekontrahenta"],["numerdowodu","datawystawieniadokumentu"],["nrdokumentusprzedazy","kwotabruttodokumentu"]]
+ .map((keys,i)=>keys.some(k=>names.includes(k))?i+1:0).filter(Boolean);
+ return candidates.length===1?candidates[0]:0;
+}
+export function csvCheck(input:ReturnType<typeof mapping>,map:number[]){
+ const totals=new Map<string,number>(),seen=new Set<string>();
+ const alerts:string[]=[];
+ if(map.slice(0,4).includes(-1))return {totals:[],alerts:["Najpierw wskaż cztery wymagane kolumny."]};
+ for(const [index,row] of input.rows.entries()){
+ const [number,date,raw,currency]=map.slice(0,4).map(n=>(row[n]||"").trim());
+ const key=JSON.stringify([number,date,row[map[8]]||row[map[7]]||""]);
+ if(seen.has(key))alerts.push("Wiersz "+(index+2)+" · możliwe powtórzenie dokumentu.");
+ seen.add(key);
+ const n=Math.round(Number(raw.replace(",","."))*100),next=(totals.get(currency)||0)+n;
+ if(!number||!date||!/^\d+([.,]\d{1,2})?$/.test(raw)||!Number.isSafeInteger(next)||!/^[A-Z]{3}$/.test(currency))alerts.push("Wiersz "+(index+2)+" · sprawdź numer, datę, kwotę lub walutę.");
+ else totals.set(currency,next);
+ }
+ return {totals:[...totals].map(([key,v])=>(v/100).toLocaleString("pl-PL",{minimumFractionDigits:2})+" "+key),alerts};
+}

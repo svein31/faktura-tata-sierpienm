@@ -1,4 +1,5 @@
 "use client";
+import {Decisions} from "@/components/assistant/decisions";
 import { ViewControls, useLayoutPrefs } from "@/components/assistant/layout";
 import { useEffect, useState } from "react";
 import { useAppStore } from "@/lib/store";
@@ -122,6 +123,7 @@ function Workspace({ id }: { id: string }) {
                     { id: "sprawy", label: "Sprawy", icon: ListChecks },
                     { id: "pytania", label: "Zapytaj", icon: MessageCircle },
                     { id: "srodki", label: "Płynność", icon: Wallet },
+                    ...(!masked ? [{id:"decyzje",label:"Decyzje",icon:Sparkles}]:[]),
                     { id: "zamkniecie", label: "Zamknięcie", icon: ClipboardCheck },
                   ]
                     .filter((item) => !masked || item.id !== "pytania")
@@ -149,6 +151,7 @@ function Workspace({ id }: { id: string }) {
                 </div>
               )}
               {!masked && data.signals && <Flows id={id} list={data.signals}/>}
+              {!masked && <Decisions data={data} id={id} />}
               <Planning data={data} />
               <div id="zamkniecie" className="scroll-mt-24">
                 <MonthCheck id={id} today={data.today} />

@@ -19,7 +19,10 @@ function loadRoute(path, mocks) {
   try {
     const resolved = require.resolve(`../../src/app/api/ksef/${path}/route.ts`);
     delete require.cache[resolved];
-    return require(resolved);
+    if (path === 'sync-incoming') delete require.cache[require.resolve('../../src/lib/ksef/receipts.ts')];
+    const route = require(resolved);
+    if (path === 'sync-incoming') return { ...route, scheduled: require('../../src/lib/ksef/receipts.ts').scheduledReceipts };
+    return route;
   } finally { Module._load = original; }
 }
 
@@ -238,6 +241,33 @@ function incomingFixture(state = {}) {
     '@/lib/ksef/incomingInvoice': { parseFa3IncomingInvoice: () => ({ number: 'SYNTHETIC/1', issueDate: '2026-10-10',
       seller: { nip: '9876543210', name: 'Synthetic seller', address: {} }, lines: [], currency: 'PLN' }) },
   };
+  if (state.scheduled) {
+    profile.ksefToken = 'synthetic';
+    db.user = { findUniqueOrThrow: async () => ({ id: ownerId, email: 'test@example.invalid' }) };
+    tx.companyProfile.findUniqueOrThrow = async () => profile;
+    tx.ksefReceiptPlan = { findUnique: async () => ({ interval: 2, lease: state.cancelled ? '' : 'lease' }) };
+    mocks['@/lib/company-write'] = {companyWriteAccess: async () => ({role:'owner'})};
+    mocks['@/lib/email/sender'].sendEmail = async () => { state.emails++; };
+    db.ksefSession.create = async ({ data }) => {
+      assert.equal(data.accessToken, null);
+      assert.equal(data.authenticationToken, null);
+      return {id:'test'};
+    };
+    const client = mocks['@/lib/ksef/client'].KsefClient.prototype;
+    client.loginWithKsefTokenV2 = async () => ({ accessToken:'stub',validUntil:new Date() });
+    client.queryIncomingInvoices = async () => ({
+      hasMore:false, isTruncated:false,
+      raw:state.invalid ? {} : {invoices:[{}],hasMore:false,isTruncated:false},
+      invoiceHeaders:[{ksefNumber:'SYNTHETIC-KSEF-1',buyer:{identifier:{type:'Nip',value:state.buyer || profile.nip}}}],
+    });
+    const insert = tx.invoice.create;
+    tx.invoice.create = async ({data}) => {
+      assert.equal(data.approvalStatus, 'pending');
+      assert.equal(data.sellerCompanyId,companyId);
+      assert.equal(data.type,'purchase');
+      return insert({data});
+    };
+  }
   return { route: loadRoute('sync-incoming', mocks), writes, checks, catalog, contractorReads,
     createdContractors, updatedContractorIds, downloads: () => downloads };
 }
@@ -313,5 +343,18 @@ test('personal legacy incoming sync updates only actor global sellers, including
       assert.equal(f.catalog[2].name, 'Synthetic seller');
       assert.deepEqual(f.contractorReads, [{ userId, nip: foreign.nip, OR: [{ companyId: null }, { companyId: { isSet: false } }] }]);
     });
+  }
+});
+
+test('background receipt is owner-scoped and pending, without outbound email or global cursor writes', async () => {
+  const plan = {id:companyId, ownerId, interval:2, lease:'lease', nip:'1234567890', environment:'test'};
+  for (const problem of [null, {invalid:true}, {cancelled:true}, {buyer:'9999999999'}, {duplicate:true}]) {
+    const state = {scheduled:true, emails:0, ...problem};
+    const f = incomingFixture(state);
+    if (problem) await assert.rejects(f.route.scheduled(plan));
+    else assert.equal((await f.route.scheduled(plan)).importedCount,1);
+    assert.equal(f.writes.invoice,problem ? 0 : 1);
+    assert.equal(f.writes.cursor,0);
+    assert.equal(state.emails,0);
   }
 });

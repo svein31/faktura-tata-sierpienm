@@ -1990,3 +1990,30 @@ model BackupReceipt {
   archiveSha256 String
   receivedAt DateTime @default(now())
 }
+
+// Explicit opt-in. _id is the company id, no shared user-level cursor or credential.
+model KsefReceiptPlan {
+  id          String @id @map("_id") @db.ObjectId
+  ownerId     String @db.ObjectId
+  nip         String
+  environment String
+  interval    Int @default(0)
+  nextRun     DateTime
+  cursor      DateTime?
+  lastOk      DateTime?
+  outcome     String @default("")
+  lease       String @default("")
+  challenge   String?
+  expires     DateTime?
+  @@index([nextRun])
+}
+
+// One versioned, reviewed annual worksheet per company, year and book type.
+model IncomeWorksheet {
+  id String @id @map("_id")
+  companyId String @db.ObjectId
+  revision Int
+  editorId String @db.ObjectId
+  payload Json
+  updatedAt DateTime @updatedAt
+}

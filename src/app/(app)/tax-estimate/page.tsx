@@ -1,4 +1,5 @@
 "use client";
+import {IncomeRegister} from "@/components/accountant/income-register";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { needsReview, TaxOverview } from "@/components/accountant/tax-overview";
 import { adjacentPeriod, EARLIEST_PARAMS_YEAR, LATEST_PARAMS_YEAR, isForecastPeriod } from "@/lib/tax/constants";
@@ -274,7 +275,7 @@ function Estimate() {
           Opodatkowanie
           <Select value={mode} onChange={(e) => {
             const target = e.target.value as Scenario["mode"];
-            if ((mode === "cit") === (target === "cit") || allowReset()) setMode(target);
+            if (((mode === "cit") === (target === "cit") && (mode === "ryczalt") === (target === "ryczalt")) || allowReset()) setMode(target);
           }}>
             <option value="skala">JDG — skala</option>
             <option value="liniowy">JDG — liniowy 19%</option>
@@ -514,6 +515,7 @@ function Report({ companyId, period, mode, markEdited }: { markEdited: () => voi
         )}
       </Card>
       {!cit && <TaxDocuments companyId={companyId} book={book} scenario={s} />}
+      {!cit && <IncomeRegister companyId={companyId} year={year} kind={flat ? "EWP":"PKPIR"} />}
       {!cit && <Compare book={book} scenario={s}/>}
       {!cit && <Payments period={period} paid={s.paid} update={(paid) => change({ paid })} />}
       <Card className="min-w-0 space-y-3 p-4">

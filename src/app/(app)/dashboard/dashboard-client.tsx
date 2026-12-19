@@ -35,6 +35,7 @@ import { OnboardingBanner } from "@/components/ui/onboarding-banner";
 import { onboardingReadiness } from "@/components/onboarding/progress";
 import { Button } from "@/components/ui/button";
 import { LoadingReveal } from "@/components/ui/loading-reveal";
+import { MonthPulse } from "@/components/dashboard/month-pulse";
 import { DashboardSkeleton } from "@/components/dashboard/dashboard-skeleton";
 
 const money = (amount: number, currency: string) => formatMoney(amount, currency as Parameters<typeof formatMoney>[1]);
@@ -118,6 +119,7 @@ export default function DashboardClient({ initialOverview }: { initialOverview?:
           <ViewControls/><AddMenu canCreate={canCreate} canExport={canExport}/>
         </div>
       </div>
+      {data && !view.panels?.off?.includes("Przychody") && <MonthPulse data={data} currency={currency} canExport={canExport} />}
       {data && showGuide && <OnboardingBanner key={companyId} savedDocument={savedDocument} />}
       {!companyId && <p className="rounded-xl border p-4 text-sm">Wybierz firmę, aby zobaczyć podsumowanie.</p>}
       {error && (
