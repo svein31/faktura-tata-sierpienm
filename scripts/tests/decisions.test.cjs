@@ -67,3 +67,20 @@ test("migration preview recognizes ambiguous templates and checks duplicates bef
   assert.equal(csvCheck(m, m.map).alerts.length, 1);
   assert.equal(csvCheck(m, m.map).totals[0], "501,60 PLN");
 });
+test("all numbering templates, literal digits and independent months",()=>{
+ const {INVOICE_NUMBER_PRESETS,invoiceNumberSeries}=require("../../src/lib/invoice-numbering");
+ for(const {pattern} of [...INVOICE_NUMBER_PRESETS,{pattern:"R2-{MM}-{NNNN}-{YYYY}"}]){
+ const series=invoiceNumberSeries(pattern,"2026-12-05","FV");
+ const docs=[1,30].map(n=>({date:"2026-12-05",kind:"sale",number:series.format(n)}));
+ assert.equal(gaps(docs,pattern).length,1,pattern);
+ }
+});
+test("training markers and supplier keys distinguish other suppliers",()=>{
+ const {isTrainingDocument,CostIndex}=require("../../src/lib/document-control");
+ for(const environment of ["test","demo"])assert.equal(isTrainingDocument({ksef:{environment}}),true);
+ assert.equal(isTrainingDocument({ksef:{environment:"demo",environmentRecorded:false}}),false);
+ const index=new CostIndex(),d={number:"FV 3",date:"2026-09-10",party:"A",nip:"PL1234567890"};
+ assert.equal(index.add(d),undefined);
+ assert.equal(index.add({...d,nip:"1234567899"}),undefined);
+ assert.equal(index.add({...d,party:"B",nip:"1234567890"}),d);
+});

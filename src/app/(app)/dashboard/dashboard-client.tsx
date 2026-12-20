@@ -27,6 +27,7 @@ import {
   ListChecks,
   Receipt,
 } from "lucide-react";
+import {Budget} from "@/components/assistant/budget";
 import { useOverview, type Overview, type OverviewSeed } from "@/lib/use-overview";
 import { useAppStore } from "@/lib/store";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -120,6 +121,7 @@ export default function DashboardClient({ initialOverview }: { initialOverview?:
         </div>
       </div>
       {data && !view.panels?.off?.includes("Przychody") && <MonthPulse data={data} currency={currency} canExport={canExport} />}
+      {companyId&&data&&canExport&&currency==="PLN"&&!view.panels?.off?.includes("Przychody")&&<Budget key={companyId} companyId={companyId} checked={data.checkedAt}/>}
       {data && showGuide && <OnboardingBanner key={companyId} savedDocument={savedDocument} />}
       {!companyId && <p className="rounded-xl border p-4 text-sm">Wybierz firmę, aby zobaczyć podsumowanie.</p>}
       {error && (

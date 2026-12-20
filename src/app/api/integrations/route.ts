@@ -1,3 +1,4 @@
+import {sources} from "@/lib/assistant/shops";
 import { randomBytes } from "node:crypto";
 import { requireRecentAuth } from "@/lib/security-policy";
 import { prisma } from "@/lib/db";
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
       prisma.statusWebhook.findMany({ where: { companyId }, select: { id: true, url: true, active: true, createdAt: true } }),
     ]);
     const deliveries = await prisma.webhookDelivery.findMany({ where: { webhookId: { in: webhooks.map(w => w.id) } }, select: { id: true, webhookId: true, status: true, attempts: true, lastError: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 30 });
-    return json({ keys, webhooks, deliveries });
+    return json({ keys, webhooks, deliveries,shops:sources(companyId) });
   } catch (e) { return handleApiError(e); }
 }
 export async function POST(req: Request) {

@@ -6,6 +6,9 @@ export const events = {
   large: "Koszt powyżej progu",
   supplier: "Zakup u dostawcy",
   missing: "Brak dokumentu",
+  duplicate: "Podejrzenie duplikatu",
+  account: "Zmiana rachunku odbiorcy",
+  closed: "Dokument po zamknięciu miesiąca",
 };
 export type EventName = keyof typeof events;
 export type Rule = { id: string; type: EventName; value: string; enabled: boolean; category: string };
@@ -83,6 +86,13 @@ export function signals(bills: Bill[], tips: Tip[]) {
             : undefined,
         href: "/reminders?invoiceId=" + encodeURIComponent(t.reminderId),
       });
+    const event =
+      t.signal === "account" || t.signal === "duplicate"
+        ? t.signal
+        : t.kind === "Księgowość" && t.sourceId
+          ? "closed"
+          : null;
+    if (event && t.sourceId) list.push({ type: event, id: t.sourceId, label: t.title, href: t.href });
     if (t.kind === "Brak dokumentu")
       list.push({ type: "missing", id: t.sourceId || t.title.slice(0, 90), label: t.title, href: "/documents" });
   }
@@ -122,7 +132,9 @@ export function runRule(rule: Rule, list: Signal[]) {
             ? "Przygotuj przypomnienie"
             : s.type === "large"
               ? "Alert kosztowy"
-              : "Znajdź dokument") +
+              : s.type === "missing"
+                ? "Znajdź dokument"
+                : "Sprawdź") +
         " · " +
         s.label
       ).slice(0, 360),

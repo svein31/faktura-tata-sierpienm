@@ -14,7 +14,7 @@ type State = {
   events: { id: string; action: string; authorName: string; reason: string; createdAt: string; snapshot: { summary: Summary[] } }[];
   nextCursor: string | null; canClose: boolean; canReopen: boolean;
 };
-const labels: Record<string, string> = { drafts: "Szkice faktur", upo: "Faktury bez UPO", ksef: "Nierozstrzygnięte faktury KSeF", purchases: "Zakupy bez akceptacji", expenses: "Koszty bez weryfikacji", tasks: "Niezakończone zadania miesiąca", stocktakings: "Otwarte remanenty" };
+const labels: Record<string, string> = { duplicates:"Możliwe duplikaty kosztów",drafts: "Szkice faktur", upo: "Faktury bez UPO", ksef: "Nierozstrzygnięte faktury KSeF", purchases: "Zakupy bez akceptacji", expenses: "Koszty bez weryfikacji", tasks: "Niezakończone zadania miesiąca", stocktakings: "Otwarte remanenty" };
 const money = (value: number, currency: string) => `${value.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 
 export function AccountingPeriodPanel({ companyId, month, revision, onReadOnly }: { companyId: string; month: string; revision: number; onReadOnly: (closed: boolean) => void }) {

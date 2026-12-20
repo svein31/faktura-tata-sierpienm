@@ -1,3 +1,6 @@
+import { costApproval } from "@/lib/document-control";
+import {register} from "@/lib/tax/cross-check";
+import {validWork} from "@/lib/tax/income";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { ApiError, handleApiError, json } from "@/lib/api";
@@ -126,23 +129,13 @@ export async function GET(req: Request) {
       reviewIds.length
         ? prisma.costReview.findMany({
             where: { companyId, id: { in: reviewIds } },
-            select: { id: true, status: true, documentId: true },
+            select: { id: true, status: true, documentId: true, documentType:true },
           })
         : [],
     ]);
     const suppliers = new Map(contacts.map((c) => [c.id, c]));
     const decisionsById = new Map(decisions.map((d) => [d.id, d]));
-    function approval(
-      id: string,
-      reviewId: string | null,
-      approved: boolean,
-      rejected = false,
-    ): DocumentInput["status"] {
-      const decision = reviewId ? decisionsById.get(reviewId) : undefined;
-      if (rejected || decision?.status === "rejected") return "rejected";
-      if (reviewId && (decision?.status !== "approved" || decision.documentId !== id)) return "pending";
-      return approved ? "accepted" : "pending";
-    }
+    const approval = costApproval(decisionsById);
     const input: DocumentInput[] = [];
     for (const i of posted) {
       const sale = i.type === "sale",
@@ -170,7 +163,7 @@ export async function GET(req: Request) {
         supplier: contact?.name || i.nip || "",
         status: sale
           ? "accepted"
-          : approval(i.id, i.costReviewId, i.approvalStatus === "approved", i.approvalStatus === "rejected"),
+          : approval(i.id, i.costReviewId,"invoice", i.approvalStatus === "approved", i.approvalStatus === "rejected"),
         amount: i.totalNet ?? 0,
         gross: i.totalGross ?? 0,
         vat: currency === "PLN" ? (i.totalVat ?? 0) : i.exchangeRate ? (i.totalVatPln ?? 0) : 0,
@@ -199,7 +192,7 @@ export async function GET(req: Request) {
         href: e.costReviewId ? "/cost-reviews" : "/expenses",
         nip: e.contractorNip || e.nip,
         supplier: e.contractorName,
-        status: approval(e.id, e.costReviewId, ["verified", "sent_to_accountant"].includes(e.workflowStatus)),
+        status: approval(e.id, e.costReviewId,"expense", ["verified", "sent_to_accountant"].includes(e.workflowStatus)),
         amount: e.totalNet,
         gross: e.totalGross,
         vat: currency === "PLN" ? round2((e.totalVat * share) / 100) : 0,
@@ -214,10 +207,25 @@ export async function GET(req: Request) {
       });
     }
     const [entries, sheet] = await Promise.all([
-      makeLedger(input, nbpLookup()),
+      makeLedger(input,q.get("view")==="pulse"?async()=>null:nbpLookup()),
       mode === "cit" ? { status: "archive" as const, source: "", params: getYearParams(year) } : publicRates(year),
     ]);
     const book: Book = { period, company: company.companyName, nip: company.nip, entries, sheet, scans };
+    if(q.get("view")==="pulse"){
+      const monthRows=entries.filter(d=>d.date.startsWith(period)&&d.currency==="PLN"&&d.status!=="rejected");
+      const source=monthRows.filter(d=>d.status==="accepted"&&d.pln!==null);
+      const sum=(sale:boolean)=>source.filter(d=>d.sale===sale).reduce((a,d)=>a+Math.round(d.pln!*100),0);
+      return json({period,sales:sum(true),costs:sum(false),excluded:monthRows.length-source.length,scans,review:source.filter(d=>d.review).length});
+    }
+    if(!registry&&mode!=="cit"&&q.get("view")==="book"){
+      const rows=await prisma.incomeWorksheet.findMany({where:{companyId,id:{in:["PKPIR","EWP"].map(k=>[companyId,year,k].join(":"))}},select:{id:true,revision:true,payload:true}});
+      book.registers={};
+      for(const row of rows){
+        if(!validWork(row.payload))throw new ApiError(409,"Sprawdź zapis ewidencji rocznej.");
+        const kind=row.id.endsWith(":EWP")?"EWP":"PKPIR";
+        book.registers[kind]=register(row.payload,kind,period,row.revision);
+      }
+    }
     if (registry || q.get("view") === "book") return json(book);
     const s: Scenario = {
       ...defaults(),

@@ -5,7 +5,6 @@ const { inspect } = require("../../src/lib/assistant/analysis");
 const { parseDictation } = require("../../src/lib/assistant/voice");
 const { trial } = require("../../src/lib/assistant/trial");
 const { classify } = require("../../src/lib/assistant/classification");
-const { bankFeed, readBankFeed } = require("../../src/lib/banking/feed");
 const today = "2026-12-14";
 const bill = {
   id: "1",
@@ -102,20 +101,17 @@ test("local classification abstains on scarce, inconsistent or unrelated evidenc
   assert.equal(classify(sample, [sample, sample, sample]).category, "projekt");
   assert.equal(classify({ ...sample, nip: "9999999999" }, [sample, sample, sample]), null);
 });
-test("statement feed only consumes configured HTTPS endpoints with company-owned accounts", async (t) => {
-  const id = "a".repeat(24);
-  const config = (url) => JSON.stringify({ [id]: { url, token: "test" } });
-  assert.equal(bankFeed(id, config("http://example.invalid")), undefined);
-  assert.equal(bankFeed("b".repeat(24), config("https://example.invalid")), undefined);
-  const feed = bankFeed(id, config("https://example.invalid"));
-  const xml =
-    '<Document><BkToCstmrStmt><Stmt><Acct><Id><IBAN>PL123</IBAN></Id></Acct><Ntry><Amt Ccy="PLN">10.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><BookgDt><Dt>2026-10-12</Dt></BookgDt></Ntry></Stmt></BkToCstmrStmt></Document>';
-  t.mock.method(global, "fetch", async (_url, opts) => {
-    assert.equal(opts.redirect, "error");
-    return new Response(xml);
-  });
-  await assert.rejects(readBankFeed(feed, ["444"]), /rachunku/);
-  assert.equal(await readBankFeed(feed, ["123"]), xml);
+test("manual transactions round-trip safely without connecting to a provider", async () => {
+  const {manualStatement}=require("../../src/lib/banking/manual");
+  const {parseStatementCsv}=require("../../src/lib/banking/statement-parser");
+  const data={date:"2026-02-28",direction:"out",amount:"45,01",currency:"PLN",title:'FV; "1"',name:"Abc",reference:"bank123"};
+  const [row]=parseStatementCsv(manualStatement(data));
+  assert.equal(row.amount,-45.01);
+  assert.equal(row.title,data.title);
+  assert.equal(row.externalReference,data.reference);
+  for (const amount of ["-1","1.555","1e4","0",""])assert.equal(manualStatement({...data,amount}),"");
+  assert.equal(manualStatement({...data,date:"2026-02-29"}),"");
+  assert.equal((await (await require("../../src/app/api/banking/feed/route").GET()).json()).available,false);
 });
 test("trial chooses the correct party on exports containing buyer and seller and never sends financial fields to the catalog", () => {
   const csv =
@@ -153,4 +149,22 @@ test("anomaly threshold uses the two middle observations for an even sample", ()
     kind: "expense",
   }));
   assert.ok(inspect(costs, [], today).tips.some((t) => t.title.includes("nietypowa kwota")));
+});
+test("cost review, rejected originals and duplicate priority are stable in both input orders", () => {
+  const {costApproval}=require("../../src/lib/document-control");
+  const check=costApproval(new Map([["p",{documentType:"invoice",documentId:"i",status:"approved"}]]));
+  assert.equal(check("i","p","invoice",true),"accepted");
+  assert.equal(check("i","p","invoice",true,true),"rejected");
+  assert.equal(check("other","p","invoice",true),"pending");
+  assert.equal(check("i","p","expense",true),"pending");
+  assert.equal(check("i","missing","invoice",true),"pending");
+  const original={...bill,kind:"purchase",id:"i",reference:"test-ref",rejected:true};
+  const scan={...bill,kind:"expense",id:"a",ksefSource:false};
+  for (const pair of [[scan,original],[original,scan]]) {
+    const data=inspect(pair,[],today);
+    assert.equal(data.documents,0);
+    assert.ok(data.tips.some(x=>x.signal==="duplicate" && x.sourceId==="a"));
+    assert.ok(!data.tips.some(x=>x.title.includes("Sprawdź koszt")));
+  }
+  assert.equal(inspect([{...original,rejected:false,review:true,reference:null}, scan],[],today).documents,1);
 });

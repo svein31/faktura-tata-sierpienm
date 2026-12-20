@@ -1,7 +1,8 @@
+import { isTrainingDocument } from "@/lib/document-control";
 import { round2 } from "@/lib/format";
 
 type Amounts = { currency: string; totalNet?: number | null; totalVat?: number | null; totalGross?: number | null };
-export type AccountingInvoice = Amounts & { type: string; status: string; documentStatus?: string | null; issuedAt?: Date | string | null; isProforma?: boolean | null };
+export type AccountingInvoice = Amounts & { ksef?:unknown; type: string; status: string; documentStatus?: string | null; issuedAt?: Date | string | null; isProforma?: boolean | null };
 /** Recover only the known stale draft state when persisted issuance is proven. */
 export function effectiveDocumentStatus(invoice: Pick<AccountingInvoice, "status" | "documentStatus" | "issuedAt">) {
   if (invoice.status === "cancelled" || invoice.documentStatus === "cancelled") return "cancelled";
@@ -9,7 +10,7 @@ export function effectiveDocumentStatus(invoice: Pick<AccountingInvoice, "status
   return invoice.documentStatus || invoice.status;
 }
 export function isAccountingInvoice(invoice: AccountingInvoice) {
-  return !invoice.isProforma && !["draft", "cancelled"].includes(effectiveDocumentStatus(invoice));
+  return !isTrainingDocument(invoice) && !invoice.isProforma && !["draft", "cancelled"].includes(effectiveDocumentStatus(invoice));
 }
 export function monthlySummary(sales: Amounts[], costs: Amounts[], currency: string) {
   const invoices = sales.filter(i => i.currency === currency), expenses = costs.filter(i => i.currency === currency);

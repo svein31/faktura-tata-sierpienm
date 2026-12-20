@@ -1,3 +1,4 @@
+import {isTrainingDocument} from "@/lib/document-control";
 import { PURCHASE_INVOICE_READ_ONLY } from "@/lib/invoice-policy";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
@@ -108,7 +109,7 @@ export async function POST(req: Request, { params }: Ctx) {
             const actor = await tx.user.findUnique({ where: { id: user.id }, select: { role: true } });
             if (!actor || !["owner", "accountant"].includes(actor.role)) throw new ApiError(403, "Brak uprawnienia do rejestrowania wpłat.");
           }
-          if (current.type !== "sale" || current.isProforma || current.status === "draft" || current.documentStatus === "draft" || current.documentStatus === "cancelled") throw new ApiError(409, "Wpłatę można zarejestrować do wystawionej faktury sprzedaży.");
+          if (isTrainingDocument(current) || current.type !== "sale" || current.isProforma || current.status === "draft" || current.documentStatus === "draft" || current.documentStatus === "cancelled") throw new ApiError(409, "Wpłatę można zarejestrować do wystawionej faktury sprzedaży.");
           await assertAccountingPeriodsOpen(tx, [{ companyId: current.sellerCompanyId, issueDate: current.issueDate }]);
           // Claim the invoice inside the ledger transaction. Concurrent payments,
           // invoice edits, imports and period closing must serialize on the same row.

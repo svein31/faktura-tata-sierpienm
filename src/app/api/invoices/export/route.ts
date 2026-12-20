@@ -1,3 +1,4 @@
+import { isTrainingDocument } from "@/lib/document-control";
 import { requireRecentAuth } from "@/lib/security-policy";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
@@ -30,8 +31,9 @@ export async function POST(req: Request) {
     if (companyId !== undefined && !objectId(companyId)) throw new ApiError(400, "Wybierz poprawną firmę.");
     if (companyId) { const access = await requireCompanyAccess(user.id, companyId as string, "canExport"); if (!access.ok) throw new ApiError(access.status, access.error); }
     const where: Prisma.InvoiceWhereInput = { ...(companyId ? { sellerCompanyId: companyId as string } : { userId: user.id }), ...(typeFilter !== "all" ? { type: typeFilter } : {}), ...(dateFrom || dateTo ? { issueDate: { ...(dateFrom ? { gte: dateFrom } : {}), ...(dateTo ? { lte: dateTo } : {}) } } : {}) };
-    const invoices = await prisma.invoice.findMany({ where, orderBy: { issueDate: "asc" }, take: 10001 });
-    if (invoices.length > 10000) throw new ApiError(413, "Wybierz krótszy okres (maksymalnie 10 000 faktur).");
+    const records = await prisma.invoice.findMany({ where, orderBy: { issueDate: "asc" }, take: 10001 });
+    const invoices = records.filter(i=>!isTrainingDocument(i));
+    if (records.length > 10000) throw new ApiError(413, "Wybierz krótszy okres (maksymalnie 10 000 faktur).");
     if (!companyId) for (const id of new Set(invoices.map(i => i.sellerCompanyId).filter(Boolean))) {
       const access = await requireCompanyAccess(user.id, id!, "canExport"); if (!access.ok) throw new ApiError(access.status, access.error);
     }

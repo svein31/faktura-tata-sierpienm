@@ -80,6 +80,18 @@ export async function checkFilings({ page, errors, api, companyId, owner, other 
   await page.clock.setFixedTime(new Date("2026-12-31T22:59:59Z"));
   await page.goto("/tax-estimate?month=2026-12&mode=skala");
   await choose("PIT roczny").click();
+  await expect(page.getByText(/Uzgodnij ewidencję z prognozą i odśwież dane/)).toBeVisible();
+  await expect(page.locator('[name="office"]')).toHaveCount(0);
+  const { createRequire } = await import("node:module");
+  const require = createRequire(import.meta.url);
+  require("./register-ts.cjs");
+  const { suggestions } = require("../src/lib/tax/income");
+  const book = await api(owner, "/api/tax-estimate?month=2026-12&mode=skala&view=income&companyId=" + companyId);
+  const rows = suggestions(book, "PKPIR").map(row => ({...row, accepted:true}));
+  assert.equal(rows.length,2);
+  assert.equal((await api(owner, sheet, {revision:1,work:{...draft.work,rows}}, 200, "PUT")).revision,2);
+  await page.reload();
+  await choose("PIT roczny").click();
   await expect(page.getByText(/Eksport XML będzie dostępny/)).toBeVisible();
   await expect(page.locator('[name="office"]')).toHaveCount(0);
   await page.clock.setFixedTime(new Date("2027-01-02T09:00:00Z"));

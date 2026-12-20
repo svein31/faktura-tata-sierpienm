@@ -64,7 +64,7 @@ export async function auditInvoiceUx({page,context,base,fixture,out,expect,engin
   await expect(page.locator('tbody tr').first()).toContainText('FV/');
   if (!(await page.locator('a[href="/dashboard"]:visible').count())) await page.getByRole('button',{name:'Pulpit',exact:true}).first().click();
   await page.locator('a[href="/dashboard"]:visible').first().click();await expect(page).toHaveURL(/\/dashboard$/);
-  if (!(await page.locator('a[href="/invoices"]:visible').count())) await page.getByRole('button',{name:'Dokumenty',exact:true}).first().click();
+  if (!(await page.locator('a[href="/invoices"]:visible').count())) await page.getByRole('button',{name:'Sprzedaż',exact:true}).first().click();
   await page.locator('a[href="/invoices"]:visible').first().click();await expect(page).toHaveURL(/\/invoices$/);
   await expect(searchBox()).toHaveValue('FV/');
   await expect(page.getByRole('combobox',{name:'Kolejność faktur',exact:true})).toContainText('Najstarsze najpierw');

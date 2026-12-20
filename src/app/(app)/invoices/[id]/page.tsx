@@ -1,4 +1,6 @@
 "use client";
+import { isTrainingDocument } from "@/lib/document-control";
+
 import { StoredInvoiceAssistant } from "@/components/invoice/stored-invoice-assistant";
 
 import * as React from "react";
@@ -157,6 +159,7 @@ function InvoiceDetailView({ invoice, documentContractor }: { invoice: Invoice; 
     ? companies.find((c) => c.id === invoice.sellerCompanyId)
     : null;
   const companySafe = matchedCompany ?? company ?? EMPTY_COMPANY;
+  const training = isTrainingDocument(invoice);
   const ksefEnv = invoice.ksef?.environment || ksef?.environment || "demo";
   const contractor = documentContractor?.id === invoice.contractorId ? documentContractor : getContractor(contractors, invoice.contractorId);
   const exports = useInvoiceExports(invoice, contractor, companySafe);
@@ -315,7 +318,8 @@ function InvoiceDetailView({ invoice, documentContractor }: { invoice: Invoice; 
           </Button>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-              <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground break-all">
+              {training && <div role="status" className="rounded-xl border border-amber-500/60 bg-amber-500/10 p-4 font-semibold">Dokument testowy · wyłączony z rozliczeń</div>}
+      <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground break-all">
                 {invoice.number}
               </h1>
               <Badge className={`${STATUS_META[status].color} shrink-0 whitespace-nowrap rounded-lg px-2.5 py-0.5 text-xs`}>

@@ -11,7 +11,7 @@ import { recordAuditLog } from "@/lib/audit";
 import { projectSummary, type ProjectAmount } from "@/lib/project-summary";
 
 type Db = Prisma.TransactionClient;
-const invoiceSelect = { id: true, number: true, type: true, status: true, documentStatus: true, isProforma: true, approvalStatus: true, currency: true, totalNet: true, ksefNumber: true } as const;
+const invoiceSelect = { id: true, number: true, type: true, status: true, documentStatus: true, ksef: true, isProforma: true, approvalStatus: true, currency: true, totalNet: true, ksefNumber: true } as const;
 const expenseSelect = { id: true, number: true, workflowStatus: true, currency: true, totalNet: true, ksefRefNumber: true } as const;
 const materialSelect = { id: true, number: true, type: true, status: true, totalValueNet: true, warehouse: { select: { currency: true } } } as const;
 type Sources = {
@@ -60,6 +60,19 @@ export async function projectDetails(tx: Db, companyId: string, id: string) {
   const project = await tx.project.findFirst({ where: { id, companyId } });
   if (!project) throw new ApiError(404, "Nie znaleziono projektu.");
   const entries = await tx.projectEntry.findMany({ where: { projectId: id, companyId }, orderBy: { id: "desc" } });
+  return summarizeProject(tx,companyId,project,entries,await projectSources(tx,companyId,entries));
+}
+export async function allProjectDetails(tx:Db,companyId:string){
+ const [projects,entries]=await Promise.all([
+ tx.project.findMany({where:{companyId},take:2001}),
+ tx.projectEntry.findMany({where:{companyId},orderBy:{id:"desc"},take:10001})]);
+ if(projects.length>2000||entries.length>10000)throw new ApiError(413,"Ranking obejmuje do 2000 projektów i 10 000 pozycji.");
+ const sources=await projectSources(tx,companyId,entries);
+ const groups=new Map<string,ProjectEntry[]>();
+ for(const e of entries){const group=groups.get(e.projectId)||[]; group.push(e);groups.set(e.projectId,group);}
+ return Promise.all(projects.map(p=>summarizeProject(tx,companyId,p,groups.get(p.id)||[],sources)));
+}
+async function projectSources(tx:Db,companyId:string,entries:ProjectEntry[]){
   const ids = (kind: string) => entries.filter(entry => entry.kind === kind && entry.sourceId).map(entry => entry.sourceId!);
   const [invoices, expenses, materials] = await Promise.all([
     tx.invoice.findMany({ where: { id: { in: ids("invoice") }, sellerCompanyId: companyId }, select: invoiceSelect }),
@@ -67,6 +80,9 @@ export async function projectDetails(tx: Db, companyId: string, id: string) {
     tx.stockDocument.findMany({ where: { id: { in: ids("material") }, warehouse: { companyId } }, select: materialSelect }),
   ]);
   const sources: Sources = { invoices: new Map(invoices.map(row => [row.id, row])), expenses: new Map(expenses.map(row => [row.id, row])), materials: new Map(materials.map(row => [row.id, row])) };
+ return sources;
+}
+async function summarizeProject(tx:Db,companyId:string,project:import("@prisma/client").Project,entries:ProjectEntry[],sources:Sources){
   const amounts: ProjectAmount[] = [], identities = new Set<string>();
   const rows = [];
   for (const entry of entries) {

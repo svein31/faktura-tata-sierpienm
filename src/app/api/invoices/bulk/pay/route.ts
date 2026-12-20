@@ -1,3 +1,4 @@
+import {isTrainingDocument} from "@/lib/document-control";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { ApiError, handleApiError, json, readJson } from "@/lib/api";
@@ -29,7 +30,7 @@ export async function POST(req: Request) {
       for (const invoice of invoices) {
         const expected = entries.find(item => item.id === invoice.id).version;
         if ((invoice.version ?? 1) !== expected) throw new ApiError(409, "Faktura zmieniła się. Odśwież listę.");
-        if (invoice.type !== "sale" || invoice.isProforma || invoice.status === "draft" || invoice.documentStatus === "draft" || invoice.status === "paid" || invoice.paymentStatus === "paid") throw new ApiError(409, "Zaznaczone dokumenty nie mogą zostać rozliczone zbiorczo.");
+        if (isTrainingDocument(invoice) || invoice.type !== "sale" || invoice.isProforma || invoice.status === "draft" || invoice.documentStatus === "draft" || invoice.status === "paid" || invoice.paymentStatus === "paid") throw new ApiError(409, "Zaznaczone dokumenty nie mogą zostać rozliczone zbiorczo.");
         const gross = round2(invoice.totalGross || invoiceTotals({ lines: invoice.lines as unknown as InvoiceLine[] }).gross);
         const paid = round2(invoice.payments.reduce((total, payment) => total + payment.amount, 0));
         const remaining = round2(gross - paid);

@@ -1,4 +1,5 @@
 "use client";
+import {isTrainingDocument} from "@/lib/document-control";
 import { useInvoiceView } from "@/lib/use-invoice-view";
 import { useInvoiceColumns } from "@/lib/use-invoice-columns";
 import { useInvoicePreview } from "@/lib/use-invoice-preview";
@@ -159,7 +160,7 @@ export default function InvoicesClient({ initialSearch }: { initialSearch?: Init
     router.push(`/invoices/new?correctionFrom=${encodeURIComponent(invoice.id)}`);
   };
   const canExport = !!selectedCompanyId && !showUnassigned && permissions?.canExport === true;
-  const payableSelected = invoices.filter(i => selectedIds.includes(i.id) && i.type === "sale" && !i.isProforma && i.status !== "draft" && i.documentStatus !== "draft" && i.status !== "paid" && i.paymentStatus !== "paid");
+  const payableSelected = invoices.filter(i => !isTrainingDocument(i) && selectedIds.includes(i.id) && i.type === "sale" && !i.isProforma && i.status !== "draft" && i.documentStatus !== "draft" && i.status !== "paid" && i.paymentStatus !== "paid");
   React.useEffect(() => { setSelectedIds([]); }, [results.key]);
 
   const hasFilters = search.trim() !== "" || statusFilter !== "all" || typeFilter !== "all" || approvalFilter !== "all" || currencyFilter !== "all";
@@ -917,7 +918,7 @@ export default function InvoicesClient({ initialSearch }: { initialSearch?: Init
                 <strong className="text-sm tabular-nums text-foreground">{formatMoney(inv.totalGross ?? invoiceTotals(inv).gross, inv.currency)}</strong>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <KsefStatusBadge invoice={inv} />
+                {isTrainingDocument(inv)&&<Badge>Test · poza rozliczeniami</Badge>}<KsefStatusBadge invoice={inv} />
                 <Badge className={status.color}>{status.label}</Badge>
                 {canCreateCorrections && isCorrectableInvoiceSource(inv) && <button type="button" className="invoice-correction-action" onClick={() => createCorrection(inv)} aria-label={`Koryguj fakturę ${inv.number}`}><FilePenLine />Koryguj</button>}
                 <Button variant="ghost" onClick={() => openInvoicePdf(inv.id)} aria-label={`Drukuj lub pobierz PDF faktury ${inv.number}`}><Printer className="size-4" aria-hidden="true" />PDF</Button>
@@ -959,7 +960,7 @@ export default function InvoicesClient({ initialSearch }: { initialSearch?: Init
                     <input type="checkbox" aria-label={`Zaznacz fakturę ${inv.number}`} checked={isSelected} onChange={event=>setSelectedIds(ids=>event.target.checked?[...ids,inv.id]:ids.filter(id=>id!==inv.id))} className="size-4 shrink-0 accent-primary" />
                     <Link prefetch={false} href={`/invoices/${inv.id}`} onClick={event=>openPreview(event,inv)} aria-haspopup="dialog" className="group flex min-w-0 flex-1 items-center gap-2.5 rounded-lg">
                       <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><FileText className="size-3.5" aria-hidden="true" /></span>
-                      <span className="min-w-0 flex-1"><span className="block max-w-36 truncate font-semibold text-foreground group-hover:text-primary" title={inv.number}>{inv.number}</span><span className="block text-xs text-muted-foreground">{inv.isProforma?'PRO':inv.isCorrection?'KOR':inv.type==='sale'?'FV':'FZ'} · {columnSettings.columns.includes('issueDate') ? inv.currency : <time dateTime={inv.issueDate} title="Data wystawienia">{formatDate(inv.issueDate)}</time>}</span></span>
+                      <span className="min-w-0 flex-1">{isTrainingDocument(inv)&&<span className="block text-xs text-finance-warning">Test · poza rozliczeniami</span>}<span className="block max-w-36 truncate font-semibold text-foreground group-hover:text-primary" title={inv.number}>{inv.number}</span><span className="block text-xs text-muted-foreground">{inv.isProforma?'PRO':inv.isCorrection?'KOR':inv.type==='sale'?'FV':'FZ'} · {columnSettings.columns.includes('issueDate') ? inv.currency : <time dateTime={inv.issueDate} title="Data wystawienia">{formatDate(inv.issueDate)}</time>}</span></span>
                     </Link>
                   </div></td>
                   {activeColumns.map(column=><td key={column.id} data-invoice-column={column.id} className={`px-3 py-3.5 ${column.id==='gross'?'text-right':''}`}>{cells[column.id]}</td>)}

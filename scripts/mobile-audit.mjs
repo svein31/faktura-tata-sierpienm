@@ -1,3 +1,4 @@
+import { revealNumbering } from "./audit/numbering-panel.mjs";
 import assert from 'node:assert/strict';
 import { chromium, webkit, firefox, expect } from '@playwright/test';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -337,6 +338,7 @@ export async function auditMobileExperience(base, storageState, fixture) {
       page=await navigate(page,'/invoices/new'); activeTarget=page;
       const discard=page.getByRole('button',{name:'Odrzuć',exact:true});
       if(await discard.isVisible()) await discard.tap();
+      await revealNumbering(page);
       await page.getByRole('button',{name:'Wpisz numer ręcznie',exact:true}).tap();
       await page.getByLabel('Numer faktury',{exact:true}).fill('MOBILE-'+engine.name);
       await page.locator('#invoice-contractorId').tap();

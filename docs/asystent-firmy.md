@@ -16,11 +16,10 @@ W zakładce **Próba z CSV** wybierz sprzedaż albo zakupy. Wczytaj plik UTF-8 o
 
 W skrzynce dokumentów wybierz **Skanuj telefonem**. Kod daje możliwość przesłania jednego dokumentu w ciągu trzech minut. Zamknij okno, aby odwołać niewykorzystany kod. Ważność sprawdza serwer. Samo odebranie zdjęcia nie uruchamia zewnętrznego OCR. Odczyt wymaga konfiguracji dotychczasowego dostawcy i wybrania **Odczytaj tekst OCR**. Po wypełnieniu sprzedawcy można poprosić o kategorię. Lokalny klasyfikator wykorzystuje do pięciu podobnych przykładów spośród 500 zatwierdzonych kosztów firmy i pomija niejednoznaczne wyniki.
 
-## Ustawienia połączenia bankowego
+## Ręczne wprowadzanie transakcji
 
-Administrator serwera może ustawić sekret środowiskowy BANK_STATEMENT_FEEDS. Wartość jest obiektem JSON, którego klucz stanowi identyfikator firmy, a wartość zawiera pola url i token. Dozwolony jest skonfigurowany przez administratora adres HTTPS z uwierzytelnieniem Bearer i odpowiedzią XML ISO 20022 camt.053 w UTF-8. Serwer odrzuca przekierowania, nieznane rachunki oraz dane ponad 2 MB. Nie umieszczaj sekretu w repozytorium ani po stronie klienta.
+W sekcji Finanse wybierz Dodaj transakcję lub Importuj wyciąg. Połączenia z bankiem są wyłączone.
 
-Po udostępnieniu źródła w oknie importu pojawi się **Pobierz wyciąg z banku**. Przejdź do podglądu, sprawdź dopasowania i potwierdź wybrane wpłaty. Integracja wymaga własnego źródła z aktywnym dostępem do wyciągów. Nie inicjuje połączeń z bankiem bez konfiguracji.
 
 ## Współpraca i wycofywanie zmian
 

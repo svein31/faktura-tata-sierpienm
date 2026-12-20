@@ -1,4 +1,5 @@
 "use client";
+import {CheckPanel} from "@/components/accountant/check-panel";
 import {IncomeRegister} from "@/components/accountant/income-register";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { needsReview, TaxOverview } from "@/components/accountant/tax-overview";
@@ -514,6 +515,7 @@ function Report({ companyId, period, mode, markEdited }: { markEdited: () => voi
           </p>
         )}
       </Card>
+      <CheckPanel key={companyId+period+mode} scenario={s} view={data} book={book}/>
       {!cit && <TaxDocuments companyId={companyId} book={book} scenario={s} />}
       {!cit && <IncomeRegister companyId={companyId} year={year} kind={flat ? "EWP":"PKPIR"} />}
       {!cit && <Compare book={book} scenario={s}/>}
