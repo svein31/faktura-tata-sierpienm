@@ -47,10 +47,10 @@ export default function NewInvoicePage() {
     <div>
       <PageHeader
         title="Kreator e-Faktury"
-        description="Wybierz nabywcę, dodaj pozycje i sprawdź podgląd. Możesz zapisać szkic przed wystawieniem dokumentu."
+        description="Wybierz nabywcę i dodaj pozycje."
       />
-      <details className="mb-6 rounded-lg border p-4" aria-label="Faktura zakupowa">
-        <summary className="cursor-pointer text-sm font-medium">Chcesz dodać fakturę zakupową od sprzedawcy?</summary>
+      <details className="mb-3 rounded-lg border px-3 py-2" aria-label="Faktura zakupowa">
+        <summary className="cursor-pointer text-sm font-medium">Dodaj fakturę zakupową z pliku</summary>
         <p className="mt-1 text-sm text-muted-foreground">Wczytaj PDF, JPG lub PNG (do 3 MB). Sprawdź dane w skrzynce i zatwierdź dokument, aby dodać go do kosztów firmy. Opcjonalny OCR pomaga przepisać dane.</p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <label className="cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted">

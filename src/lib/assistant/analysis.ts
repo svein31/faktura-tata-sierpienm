@@ -1,4 +1,5 @@
-import {history,gaps} from "./decision";
+import { CostIndex, costOrder } from "../document-control";
+import { history, gaps } from "./decision";
 import { safeguards, outlook } from "./outlook";
 import { comparison } from "./advice";
 import { addCalendarDays } from "../scheduling";
@@ -10,6 +11,7 @@ export type Bill = {
   kind: "sale" | "purchase" | "expense";
   settledAt?: string;
   clientId?: string;
+  nip?: string | null;
   party: string;
   date: string;
   due?: string | null;
@@ -18,6 +20,8 @@ export type Bill = {
   paid: number;
   reference?: string | null;
   review?: boolean;
+  rejected?: boolean;
+  ksefSource?: boolean;
   category?: string;
   late?: boolean;
 };
@@ -57,9 +61,15 @@ function group<T>(rows: T[], identify: (r: T) => string) {
   return map;
 }
 const age = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000);
-export function inspect(bills: Bill[], bank: Movement[], today: string) {
-  const tips: Tip[] = safeguards(bills, bank);
+export function inspect(bills: Bill[], bank: Movement[], today: string, pattern?: string | null) {
+  const tips: Tip[] = safeguards(bills.filter(b => !b.rejected), bank);
   const documents: Bill[] = [];
+  const seenCosts = new CostIndex<Bill>();
+  const rank = (b: Bill) => costOrder(b.ksefSource ?? Boolean(b.reference), !b.review && !b.rejected);
+  const duplicates = new Set<Bill>();
+  for (const item of bills.filter(b => b.kind !== "sale").sort((a,b) => rank(a)-rank(b) || a.id.localeCompare(b.id))) {
+    if (seenCosts.add(item)) duplicates.add(item);
+  }
   const known = new Map<string, Bill>();
   const signature = new Map<string, Bill>();
   let unknown = 0;
@@ -74,27 +84,35 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
       b.currency,
       cents(b.gross),
     ]);
-    const before = (id ? known.get(id) : undefined) || (b.party && b.number ? signature.get(shape) : undefined);
+    const before =
+      b.kind !== "sale"
+        ? duplicates.has(b)
+        : (id ? known.get(id) : undefined) || (b.party && b.number ? signature.get(shape) : undefined);
     if (before) {
       tips.push({
         kind: "Kontrola",
         signal: "duplicate",
+        sourceId: b.id,
         title: "Możliwy duplikat · " + b.number,
         reason:
-          "Identyfikator KSeF lub dane dokumentu powtarzają się. W prognozie uwzględniono tylko pierwszy wpis.",
+          "Identyfikator KSeF lub dane dokumentu powtarzają się. Sprawdź źródło i zatwierdzenie kosztu. Kopię pominięto.",
         href,
         action: "Porównaj",
       });
       continue;
     }
-    if (id) known.set(id, b);
+    if (b.rejected) continue;
+    if (id && b.kind === "sale") known.set(id, b);
     signature.set(shape, b);
     if (b.late)
       tips.push({
         kind: "Księgowość",
+        sourceId: b.id,
         title: b.number + " · po zamknięciu miesiąca",
         reason:
-          "Dokument dodano po zamknięciu okresu " + b.date.slice(0, 7) + ". Uzgodnij dalsze kroki z księgowością.",
+          "Dokument dodano po zamknięciu okresu " +
+          b.date.slice(0, 7) +
+          ". Uzgodnij dalsze kroki z księgowością.",
         href: "/accountant?month=" + b.date.slice(0, 7),
         action: "Sprawdź okres",
       });
@@ -216,7 +234,8 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
     if (monthly && age(today, last.date) > 38 && age(today, last.date) < 75)
       tips.push({
         kind: "Brak dokumentu",
-        sourceId:last.id, title: last.party + " · przerwa w zakupach",
+        sourceId: last.id,
+        title: last.party + " · przerwa w zakupach",
         reason: "Brakuje kolejnego dokumentu w miesięcznym cyklu. Sprawdź, czy umowa nadal trwa.",
         href: "/documents",
         action: "Dodaj dokument",
@@ -241,7 +260,7 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
   }
   const outgoing = bank.filter((t) => t.amount < 0 && /^[A-Z]{3}$/.test(t.currency));
   const amounts = group(
-    bills.filter((b) => b.kind !== "sale"),
+    bills.filter((b) => b.kind !== "sale" && !b.rejected && !duplicates.has(b)),
     (b) => b.currency + cents(b.gross),
   );
   for (const t of outgoing) {
@@ -249,7 +268,8 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
     const possible = amounts.get(t.currency + cents(-t.amount))?.some((b) => Math.abs(age(b.date, t.date)) <= 45);
     tips.push({
       kind: possible ? "Kontrola" : "Brak dokumentu",
-      sourceId:t.id, title: t.party || "Wydatek z " + t.date,
+      sourceId: t.id,
+      title: t.party || "Wydatek z " + t.date,
       reason:
         t.date +
         (possible
@@ -271,6 +291,7 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
         tips.unshift({
           kind: "Kontrola",
           signal: "duplicate",
+          sourceId: t.id,
           title: "Podobne przelewy · " + t.party,
           reason:
             "Ta sama kwota i odbiorca " +
@@ -338,10 +359,16 @@ export function inspect(bills: Bill[], bank: Movement[], today: string) {
     }
     return { month, rows: [...totals.values()] };
   });
+  const compared = comparison(documents, today),
+    comparisonEnd = compared.periods[0].to;
   return {
     outlook: outlook(documents, today),
-    history:history(documents,today), numbering:gaps(documents),
-    comparison: comparison(documents, today),
+    history: history(documents, today),
+    numbering: gaps(documents, pattern),
+    comparison: compared,
+    sources: documents
+      .filter((d) => d.currency === "PLN" && d.date >= today.slice(0, 7) + "-01" && d.date <= comparisonEnd)
+      .map((d) => ({ kind: d.kind, id: d.id, number: d.number, gross: d.gross, party: d.party, date: d.date })),
     months,
     subscriptions: subscriptions.slice(0, 100),
     calendar,

@@ -15,7 +15,7 @@ export async function readAccountingHandoff(tx: Prisma.TransactionClient, compan
   const start = new Date(`${month}-01T00:00:00Z`), end = new Date(start); end.setUTCMonth(end.getUTCMonth() + 1);
   const inboxWhere = { companyId, createdAt: { gte: start, lt: end }, status: { notIn: ["converted", "rejected"] } };
   const [invoices, expenses, workspace, inbox, inboxCount] = await Promise.all([
-    tx.invoice.findMany({ where: { sellerCompanyId: companyId, issueDate: { startsWith: `${month}-` } }, select: { id: true, number: true, currency: true, type: true, status: true, documentStatus: true, isProforma: true, issuedAt: true, paymentStatus: true, ksefNumber: true } }),
+    tx.invoice.findMany({ where: { sellerCompanyId: companyId, issueDate: { startsWith: `${month}-` } }, select: { id: true, number: true, currency: true, type: true, status: true, documentStatus: true, ksef: true, isProforma: true, issuedAt: true, paymentStatus: true, ksefNumber: true } }),
     tx.expense.findMany({ where: { companyId, issueDate: { startsWith: `${month}-` } }, select: { id: true, number: true, paymentStatus: true, scanId: true, attachmentUrl: true, ksefRefNumber: true } }),
     tx.accountingWorkspace.findUnique({ where: { id: workspaceId }, select: { items: true } }),
     tx.expenseScan.findMany({ where: inboxWhere, select: { id: true, fileName: true }, orderBy: { id: "asc" }, take: 10 }),

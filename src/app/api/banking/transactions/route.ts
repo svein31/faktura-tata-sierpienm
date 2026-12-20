@@ -28,7 +28,7 @@ export async function GET(req: Request) {
       if (!PENDING_BANK_STATUSES.includes(transaction.matchStatus) || amount <= 0) return json({ transaction: { ...transaction, ...balance }, candidates: [] });
       const [invoices, expenses] = await Promise.all([
         prisma.invoice.findMany({ where: { sellerCompanyId: company.id, type, currency: transaction.currency, status: { notIn: ["draft", "cancelled", "paid"] }, isProforma: { not: true }, isCorrection: { not: true }, totalGross: { gt: 0 }, ...(q.get("search") ? { number: { contains: q.get("search")!.slice(0, 100), mode: "insensitive" } } : {}) }, orderBy: { issueDate: "desc" }, take: 100,
-          select: { id: true, number: true, version: true, type: true, currency: true, totalGross: true, paidAmount: true, contractorId: true, status: true, documentStatus: true, issuedAt: true, isProforma: true } }),
+          select: { id: true, number: true, version: true, type: true, currency: true, totalGross: true, paidAmount: true, contractorId: true, status: true, documentStatus: true, issuedAt: true, ksef: true, isProforma: true } }),
         type === "purchase" ? prisma.expense.findMany({ where: { companyId: company.id, currency: transaction.currency, paymentStatus: "unpaid", totalGross: { lte: amount, gt: 0 }, ...(q.get("search") ? { number: { contains: q.get("search")!.slice(0, 100), mode: "insensitive" } } : {}) }, orderBy: { issueDate: "desc" }, take: 20, select: { id: true, number: true, updatedAt: true, totalGross: true, contractorName: true, nip: true } }) : Promise.resolve([]),
       ]);
       const contacts = await prisma.contractor.findMany({ where: { id: { in: invoices.map(invoice => invoice.contractorId) } }, select: { id: true, name: true, nip: true } });

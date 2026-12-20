@@ -1,3 +1,4 @@
+import { revealNumbering } from "./numbering-panel.mjs";
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 
@@ -53,6 +54,7 @@ export async function auditWorkflowEfficiencyBrowser({ page, context, base, db, 
       await p.keyboard.press('Escape');await expect(chart.getByRole('status')).toHaveCount(0);
       await scan(p,'dashboard-'+width);record(width+'px lightweight chart has six keyboard-readable months and no overflow');
       await ready(p,'/invoices/new');
+      await revealNumbering(p);
       await p.getByRole('button',{name:'Wpisz numer ręcznie',exact:true}).click();await p.getByRole('textbox',{name:'Numer faktury',exact:true}).fill('UI/DRAFT/'+suffix);
       const firstName=p.locator('[data-invoice-field="lines.0.name"]:visible');await firstName.fill('My manually entered service');
       const panel=p.getByRole('region',{name:'Podpowiedzi z ostatnich faktur',exact:true});

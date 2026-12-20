@@ -41,6 +41,7 @@ export function Answer({ data, question }: { data: Analysis; question: string })
     return (
       <div className="space-y-2">
         <b>Sprzedaż i zakupy brutto · PLN</b>
+        <details data-money><summary className="cursor-pointer">Źródła z bieżącego miesiąca · {data.sources.length}</summary><div className="max-h-64 divide-y overflow-auto">{data.sources.map(d=><Link className="block break-words py-2 text-primary" key={d.id} href={d.kind==="expense"?"/expenses?expenseId="+d.id:"/invoices/"+d.id}>{d.date} · {d.number} · {d.party} · {d.kind==="sale"?"+":"−"}{pln(Math.round(d.gross*100))}</Link>)}</div></details>
         {[start, previous].map((p) => (
           <div key={p.from} className="rounded-lg bg-muted p-3">
             <p>

@@ -1,3 +1,4 @@
+import { revealNumbering } from "./numbering-panel.mjs";
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 
@@ -76,6 +77,7 @@ export async function auditUiMotion({ page, context, base, companyId, out, expec
     record('dashboard loading fades to immediate data and retains its reserved height');
 
     await ready('/invoices/new');
+    await revealNumbering(page);
     await page.getByRole('button',{name:'Wpisz numer ręcznie',exact:true}).click();
     await page.getByRole('textbox',{name:'Numer faktury',exact:true}).fill(`MOTION-${engine.toUpperCase()}/01`);
     await page.locator('#invoice-contractorId').click();
@@ -183,6 +185,7 @@ export async function auditUiMotion({ page, context, base, companyId, out, expec
     record('invoice list fits phone and desktop widths without horizontal page overflow');
     await page.setViewportSize({width:390,height:844});
     await ready('/invoices/new');
+    await revealNumbering(page);
     await page.getByRole('button',{name:'Wpisz numer ręcznie',exact:true}).click();
     await page.getByRole('textbox',{name:'Numer faktury',exact:true}).fill(`MOBILE-${engine.toUpperCase()}/01`);
     await page.locator('#invoice-contractorId').click();

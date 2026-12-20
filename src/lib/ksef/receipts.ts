@@ -1,3 +1,4 @@
+import { checkedDocument, historyWindow, type Search } from "./history";
 import { assertAccountingPeriodsOpen } from "@/lib/accounting-period";
 import { captureInvoicePrint } from "@/lib/pdf/invoice-print";
 import { requireCompanyAccess } from "@/lib/permissions";
@@ -173,13 +174,69 @@ export async function scheduledReceipts(plan: KsefReceiptPlan) {
   return sync({ ...owner, emailVerifiedAt: null }, plan.id, plan);
 }
 
+export async function inspectHistory(companyId: string, q: Search) {
+  const user = await getSessionUser();
+  if (!user) throw new ApiError(401, "Zaloguj się.");
+  const range = historyWindow(q);
+  if (!range || (q.ref && (!["Subject1", "Subject2"].includes(q.role) || typeof q.ref !== "string")))
+    throw new ApiError(400, "Sprawdź zakres i rolę.");
+  const { client, companyProfile, token } = await getSession(user.id, companyId);
+  if (
+    companyProfile?.userId !== user.id ||
+    companyProfile.nip.replace(/\D/g, "") !== q.nip ||
+    client.environment !== q.environment ||
+    client.environment === "demo"
+  )
+    throw new ApiError(409, "Sprawdź profil i środowisko.");
+  const page = await client.queryIncomingInvoices(token, range.from, range.to, 0, 100, q.role);
+  if (
+    page.isTruncated ||
+    page.hasMore ||
+    (page.raw as { hasMore?: boolean } | null)?.hasMore !== false ||
+    (page.raw as { isTruncated?: boolean } | null)?.isTruncated !== false ||
+    !Array.isArray((page.raw as { invoices?: unknown })?.invoices) ||
+    page.invoiceHeaders.some((h) => !h.ksefNumber)
+  )
+    throw new ApiError(413, "Niepełna lista lub ponad 100 pozycji. Zawęź okres.");
+  const records = page.invoiceHeaders;
+  const known = await prisma.invoice.findMany({
+    where: { sellerCompanyId: companyId, ksefNumber: { in: records.map((r) => r.ksefNumber) } },
+    select: { id: true, ksefNumber: true },
+  });
+  if (!q.ref)
+    return {
+      rows: records.map((h) => ({
+        ref: h.ksefNumber,
+        number: h.invoiceNumber,
+        date: h.issueDate,
+        amount: h.grossAmount,
+        currency: h.currency,
+        party: q.role === "Subject1" ? h.buyer?.name : h.seller?.name,
+        known: known.find((d) => d.ksefNumber === h.ksefNumber)?.id,
+      })),
+    };
+  const header = records.find((r) => r.ksefNumber === q.ref);
+  if (!header || known.some((r) => r.ksefNumber === q.ref))
+    throw new ApiError(409, "Dokument zniknął lub jest już zapisany.");
+  const result = await sync(user, companyId, undefined, { header, q });
+  return { imported: result.importedCount };
+}
 async function sync(
   user: Pick<NonNullable<Awaited<ReturnType<typeof getSessionUser>>>, "id" | "email"> &
     Parameters<typeof isEmailVerifiedForSending>[0],
   companyId?: string | null,
   plan?: KsefReceiptPlan,
+  history?: { header: KsefInvoiceHeader; q: Search },
 ) {
   const { companyProfile, session, settings, client, token } = await getSession(user.id, companyId || null, plan);
+  const sale = history?.q.role === "Subject1";
+  if (
+    history &&
+    (companyProfile?.userId !== user.id ||
+      companyProfile.nip.replace(/\D/g, "") !== history.q.nip ||
+      client.environment !== history.q.environment)
+  )
+    throw new ApiError(409, "Zmieniono firmę.");
   const window = receiptRange(plan?.cursor ?? null, new Date());
   const syncTo = window.to;
   const syncFrom = plan
@@ -190,6 +247,16 @@ async function sync(
   async function guard(tx: Prisma.TransactionClient) {
     if (!companyProfile) return;
     const access = await companyWriteAccess(tx, user.id, companyProfile.id, "canSendKsef");
+    if (history) {
+      const live = await tx.companyProfile.findUniqueOrThrow({ where: { id: companyProfile.id } });
+      if (
+        live.userId !== user.id ||
+        live.nip !== companyProfile.nip ||
+        live.ksefEnvironment !== companyProfile.ksefEnvironment ||
+        live.ksefToken !== companyProfile.ksefToken
+      )
+        throw new ApiError(409, "Zmieniono dane firmy.");
+    }
     if (plan) {
       const current = await tx.ksefReceiptPlan.findUnique({ where: { id: plan.id } });
       const profile = await tx.companyProfile.findUniqueOrThrow({ where: { id: plan.id } });
@@ -209,36 +276,38 @@ async function sync(
   // ── Stronicowane pobieranie metadanych faktur (nabywca = Subject2) ──────────
   let confirmedThrough = syncTo;
   const allHeaders: KsefInvoiceHeader[] = [];
-  for (let pageOffset = 0; pageOffset < MAX_PAGES; pageOffset += 1) {
-    const page = await client.queryIncomingInvoices(token, syncFrom, syncTo, pageOffset, PAGE_SIZE);
-    const raw = page.raw as { invoices?: unknown; hasMore?: unknown; isTruncated?: unknown } | null;
-    if (
-      plan &&
-      (!Array.isArray(raw?.invoices) ||
-        typeof raw?.hasMore !== "boolean" ||
-        typeof raw?.isTruncated !== "boolean" ||
-        page.isTruncated ||
-        page.invoiceHeaders.some((h) => !extractKsefNumber(h)))
-    )
-      throw new ApiError(413, "Niepełna lista KSeF.");
-    if (plan && page.permanentStorageHwmDate) {
-      const bound = new Date(page.permanentStorageHwmDate);
-      if (!Number.isFinite(bound.getTime()) || bound < (plan.cursor ?? syncFrom))
-        throw new ApiError(409, "Niepotwierdzony zakres KSeF.");
-      if (bound < confirmedThrough) confirmedThrough = bound;
-    }
-    allHeaders.push(...page.invoiceHeaders);
+  if (history) allHeaders.push(history.header);
+  else
+    for (let pageOffset = 0; pageOffset < MAX_PAGES; pageOffset += 1) {
+      const page = await client.queryIncomingInvoices(token, syncFrom, syncTo, pageOffset, PAGE_SIZE);
+      const raw = page.raw as { invoices?: unknown; hasMore?: unknown; isTruncated?: unknown } | null;
+      if (
+        plan &&
+        (!Array.isArray(raw?.invoices) ||
+          typeof raw?.hasMore !== "boolean" ||
+          typeof raw?.isTruncated !== "boolean" ||
+          page.isTruncated ||
+          page.invoiceHeaders.some((h) => !extractKsefNumber(h)))
+      )
+        throw new ApiError(413, "Niepełna lista KSeF.");
+      if (plan && page.permanentStorageHwmDate) {
+        const bound = new Date(page.permanentStorageHwmDate);
+        if (!Number.isFinite(bound.getTime()) || bound < (plan.cursor ?? syncFrom))
+          throw new ApiError(409, "Niepotwierdzony zakres KSeF.");
+        if (bound < confirmedThrough) confirmedThrough = bound;
+      }
+      allHeaders.push(...page.invoiceHeaders);
 
-    if (!page.hasMore) break;
+      if (!page.hasMore) break;
 
-    if (pageOffset === MAX_PAGES - 1) {
-      throw new ApiError(
-        413,
-        `Zakres zawiera ponad ${MAX_PAGES * PAGE_SIZE} faktur zakupowych. Zawęź zakres dat lub użyj eksportu asynchronicznego KSeF.`,
-        "KSEF_SYNC_RANGE_TOO_LARGE",
-      );
+      if (pageOffset === MAX_PAGES - 1) {
+        throw new ApiError(
+          413,
+          `Zakres zawiera ponad ${MAX_PAGES * PAGE_SIZE} faktur zakupowych. Zawęź zakres dat lub użyj eksportu asynchronicznego KSeF.`,
+          "KSEF_SYNC_RANGE_TOO_LARGE",
+        );
+      }
     }
-  }
 
   // Deduplikacja po numerze KSeF w obrębie tej odpowiedzi
   const headerMap = new Map<string, KsefInvoiceHeader>();
@@ -301,36 +370,63 @@ async function sync(
       const xml = await client.downloadInvoiceXml(token, ksefNumber);
       if (plan && (header.buyer?.identifier?.type !== "Nip" || header.buyer.identifier.value !== plan.nip))
         throw new ApiError(409, "Niezgodny nabywca.");
-      const parsed = parseFa3IncomingInvoice(xml, ksefNumber);
+      const checked = history
+        ? (() => {
+            try {
+              return checkedDocument(xml, header, history.q.role, history.q.nip);
+            } catch {
+              throw new ApiError(
+                422,
+                "Wymagana osobna weryfikacja. Obsługujemy zwykłe, nieopłacone faktury VAT firm krajowych w PLN, bez MPP.",
+              );
+            }
+          })()
+        : null;
+      const parsed = checked?.row ?? parseFa3IncomingInvoice(xml, ksefNumber);
+      const party = checked?.party ?? parsed.seller;
 
       const acquiredAt = header.acquisitionDate ?? header.acquisitionTimestamp ?? syncTo.toISOString();
 
       const invoice = await prisma.$transaction(async (tx) => {
         if (companyProfile) await guard(tx);
         await assertAccountingPeriodsOpen(tx, [{ companyId: companyProfile?.id, issueDate: parsed.issueDate }]);
+        if (
+          history &&
+          (await tx.invoice.findFirst({
+            where: {
+              sellerCompanyId: companyProfile!.id,
+              type: sale ? "sale" : "purchase",
+              number: parsed.number,
+              issueDate: { startsWith: parsed.issueDate.slice(0, 4) },
+              ...(sale ? {} : { nip: party.nip }),
+            },
+            select: { id: true },
+          }))
+        )
+          throw new ApiError(409, "Możliwy duplikat. Sprawdź numer w rejestrze.");
         // Upsert kontrahenta-sprzedawcy w autoryzowanej transakcji faktury.
         let contractor = await tx.contractor.findFirst({
           where: companyProfile
-            ? { companyId: companyProfile.id, nip: parsed.seller.nip }
+            ? { companyId: companyProfile.id, nip: party.nip }
             : {
                 userId: user.id,
-                nip: parsed.seller.nip,
+                nip: party.nip,
                 OR: [{ companyId: null }, { companyId: { isSet: false } }],
               },
         });
-        if (contractor) {
+        if (contractor && !history && client.environment === "production") {
           contractor = await tx.contractor.update({
             where: { id: contractor.id },
-            data: { name: parsed.seller.name, address: parsed.seller.address },
+            data: { name: party.name, address: party.address },
           });
-        } else {
+        } else if (!contractor) {
           contractor = await tx.contractor.create({
             data: {
               userId: user.id,
               companyId: companyProfile?.id ?? null,
-              name: parsed.seller.name,
-              nip: parsed.seller.nip,
-              address: parsed.seller.address,
+              name: party.name,
+              nip: party.nip,
+              address: party.address,
               isVatPayer: true,
             },
           });
@@ -339,7 +435,8 @@ async function sync(
           data: {
             userId: user.id,
             number: parsed.number,
-            type: "purchase",
+            type: sale ? "sale" : "purchase",
+            ...(sale ? { ksefStatus: "accepted" } : {}),
             sellerCompanyId: companyProfile?.id ?? null,
             status: "issued",
             documentStatus: "issued",
@@ -353,7 +450,7 @@ async function sync(
             paymentMethod: parsed.paymentMethod,
             paymentTermDays: parsed.paymentTermDays,
             lines: parsed.lines as unknown as Prisma.InputJsonValue,
-            nip: parsed.seller.nip,
+            nip: party.nip,
             totalNet: parsed.totalNet,
             totalVat: parsed.totalVat,
             totalGross: parsed.totalGross,
@@ -402,7 +499,7 @@ async function sync(
     });
 
   // Powiadomienie e-mail i in-app jeśli zaimportowano nowe faktury
-  if (imported.length > 0) {
+  if (!history && imported.length > 0) {
     await prisma.notification
       .create({
         data: {
@@ -415,7 +512,7 @@ async function sync(
       })
       .catch(() => undefined);
 
-    const notifyEmail = settings?.autoSyncNotifyEmail?.trim() || user.email;
+    const notifyEmail = settings?.autoSyncNotifyEmail?.trim();
     if (
       !plan &&
       notifyEmail &&

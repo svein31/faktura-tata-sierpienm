@@ -1,3 +1,4 @@
+import { revealNumbering } from "./numbering-panel.mjs";
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -70,6 +71,7 @@ export async function auditFinancialBrowser(browser, { base, db, outputPath } = 
       await expect(page.getByRole('textbox', { name: 'Nazwa pozycji 1', exact: true })).toHaveValue('');
     };
     const chooseManual = async number => {
+      await revealNumbering(page);
       await page.getByRole('button', { name: 'Wpisz numer ręcznie', exact: true }).click();
       // Manual numbering focuses this field on the next animation frame. Wait for
       // that focus before typing so it cannot interrupt a later decimal input.

@@ -27,28 +27,18 @@ export type DocumentInput = Omit<Entry, "pln" | "fx"> & {
 };
 type Quote = { rate: number; date: string; table: string };
 export type Lookup = (currency: string, date: string) => Promise<Quote | null>;
-const normalize = (s?: string | null) => (s || "").toUpperCase().replace(/[\s-]/g, "");
-const supplierKey = (s?: string | null) => normalize(s).replace(/^PL(?=\d{10}$)/, "");
-
+import { CostIndex, costOrder, normalizeKey as normalize } from "../document-control";
 export async function makeLedger(input: DocumentInput[], lookup: Lookup): Promise<Entry[]> {
-  const refs = new Map<string, DocumentInput>();
-  const numbers = new Map<string, DocumentInput>();
+  const seen = new CostIndex<DocumentInput & {party:string}>();
   const rows: Entry[] = [];
   const quotes = new Map<string, Promise<Quote | null>>();
   // Prefer the actual KSeF purchase over its scanned copy, including outstanding approval.
-  const rank = (r: DocumentInput) => (r.source === "KSeF" ? 0 : 4) + (r.status === "accepted" ? 0 : 1);
+  const rank = (r: DocumentInput) => costOrder(r.source === "KSeF", r.status === "accepted");
   for (const doc of [...input].sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id))) {
     const { reference, nip, gross, ...row } = doc;
     const ref = normalize(reference);
-    const firm = supplierKey(nip);
-    const name = normalize(row.supplier);
-    const number = normalize(row.number);
-    const prefix = row.date.slice(0, 4) + "/" + number + "/";
-    const keys = !number ? [] : [firm && prefix + "id/" + firm, name && prefix + "name/" + name].filter(Boolean);
     if (!row.sale) {
-      const match =
-        (ref && refs.get(ref)) ||
-        keys.map((k) => numbers.get(k)).find((m) => m && (!firm || !supplierKey(m.nip) || supplierKey(m.nip) === firm));
+      const match = seen.add({...doc,party:row.supplier});
       if (match) {
         const same =
           match.currency === row.currency &&
@@ -58,9 +48,6 @@ export async function makeLedger(input: DocumentInput[], lookup: Lookup): Promis
           (!ref || !match.reference || normalize(match.reference) === ref);
         row.status = same ? "duplicate" : "conflict";
         row.note = (same ? "Duplikat" : "Sprawdź rozbieżność") + " · " + match.source + " " + match.number;
-      } else {
-        if (ref) refs.set(ref, doc);
-        for (const key of keys) numbers.set(key, doc);
       }
     }
     const result: Entry = { ...row, pln: null };

@@ -1,3 +1,4 @@
+import { isTrainingDocument } from "@/lib/document-control";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { getApiSessionUser } from "@/lib/auth";
@@ -44,7 +45,7 @@ export async function POST(req: Request) {
       if (invoices.some(i => !["sale","purchase"].includes(i.type))) throw new ApiError(422, "Nieznany typ faktury w rejestrze.");
       // Copies of an import can have different issue and receipt dates. Check both
       // spellings of a KSeF identifier even outside the selected date range.
-      const invoiceRows = invoices.map(i => invoiceToDto({ ...i, ksefXml: null,
+      const invoiceRows = invoices.filter(i=>!isTrainingDocument(i)).map(i => invoiceToDto({ ...i, ksefXml: null,
         upoXml: null, qrCodeI: null, qrCodeII: null }));
       const refs = new Set<string>();
       for (const ref of [...invoiceRows.filter(isAccountingInvoice).map(i => i.ksefNumber || i.ksef?.number),
@@ -63,15 +64,15 @@ export async function POST(req: Request) {
         });
         if (otherExpense) throw new ApiError(422, otherExpense.number + conflict);
         const otherInvoices = await tx.invoice.findMany({
-          where: { sellerCompanyId: companyId, ksefNumber: { in: [...refs] }, id: { notIn: invoices.map(i => i.id) } },
-          select: { number: true, type: true, currency: true, status: true, documentStatus: true, issuedAt: true, isProforma: true },
+          where: { sellerCompanyId: companyId, ksefNumber: { in: [...refs] }, id: { notIn: invoices.filter(i=>!isTrainingDocument(i)).map(i => i.id) } },
+          select: { number: true, type: true, currency: true, status: true, documentStatus: true, issuedAt: true, ksef: true, isProforma: true },
           take: limit + 1
         });
         if (otherInvoices.length > limit) throw new ApiError(413, "Zbyt wiele powiązanych faktur.");
         const otherInvoice = otherInvoices.find(isAccountingInvoice);
         if (otherInvoice) throw new ApiError(422, otherInvoice.number + conflict);
       }
-      const ids = [...new Set(invoices.map(i => i.contractorId).filter(objectId))];
+      const ids = [...new Set(invoices.filter(i=>!isTrainingDocument(i)).map(i => i.contractorId).filter(objectId))];
       const contacts = await tx.contractor.findMany({
         where: { id: { in: ids }, ...catalogWhere(company.userId, [company.id]) }
       });

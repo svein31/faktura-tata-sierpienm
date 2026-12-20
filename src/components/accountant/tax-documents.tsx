@@ -8,6 +8,7 @@ import { FilingGateway } from "@/components/assistant/filing-gateway";
 import { warsawDate } from "@/lib/scheduling";
 import { formatMoney } from "@/lib/format";
 import { statement, type Book, type Scenario } from "@/lib/tax/statement";
+import {differences} from "@/lib/tax/cross-check";
 import {compareDra} from "@/lib/tax/review";
 import { draBlock, draTitles, draXml } from "@/lib/tax/dra";
 import { annualXml, pitForms } from "@/lib/tax/pit-annual";
@@ -20,7 +21,7 @@ const money = (n: number) => formatMoney(n, "PLN");
 const zus = "https://www.zus.pl/ezus/logowanie?jezyk=pl";
 const office = "https://www.podatki.gov.pl/twoj-e-pit/";
 const snapshot = (b: Book) =>
-  JSON.stringify([b.company, b.nip, b.period, b.entries, b.scans, b.sheet.status, b.sheet.params]);
+  JSON.stringify([b.company, b.nip, b.period, b.entries, b.scans,b.registers, b.sheet.status, b.sheet.params]);
 function Field({
   label,
   name,
@@ -108,7 +109,10 @@ function DocumentForm({ book, scenario: s, companyId, pit }: { pit: boolean } & 
   const data = statement(book, s);
   const r = data.result;
   const difference=!pit&&r?compareDra([r.zusSocialTotal-r.zusLabourFund,r.zusLabourFund,r.zusHealth],actual):null;
+  const saved=book.registers?.[flat?"EWP":"PKPIR"];
+  const conflict=saved&&differences(saved,data,s).issues.length;
   const block =
+    (conflict?"Uzgodnij ewidencję z prognozą i odśwież dane przed pobraniem XML.":"") ||
     (period.startsWith("2027-") && "Prognoza na 2027 r. Eksport XML " + name + " za ten rok jest niedostępny.") ||
     (pit
       ? period !== "2026-12"

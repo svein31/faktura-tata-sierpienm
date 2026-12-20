@@ -1,3 +1,4 @@
+import { revealNumbering } from "./audit/numbering-panel.mjs";
 import { auditFeatureControls } from "./feature-browser-checks.mjs";
 import assert from 'node:assert/strict';
 import { auditMobileExperience, mobileLayoutDefects, waitForRenderedLayout } from './mobile-audit.mjs';
@@ -170,6 +171,8 @@ export async function browserChecks(base, db) {
     await expect(menu.locator('a')).toHaveAttribute('href','/tax-estimate');
     await findPage.press('Escape');
     await expect(findPage).toHaveValue('');
+    await expect(menu.locator('a[href="/dashboard"]')).toBeVisible();
+    await menu.getByRole('button', { name: 'Raporty', exact:true }).click();
     await expect(menu.locator('a[href="/analytics"]')).toBeVisible();
     await findPage.fill('OCR');
     await findPage.press('Enter');
@@ -177,7 +180,7 @@ export async function browserChecks(base, db) {
     await expect(findPage).toHaveValue('');
     await expect(menu.locator('a[aria-current="page"]')).toHaveAttribute('href','/documents');
     await page.setViewportSize({ width: 360, height: 800 });
-    const sectionMenu = page.getByRole('navigation', { name: 'Zakładki: Wydatki' });
+    const sectionMenu = page.getByRole('navigation', { name: 'Zakładki: Koszty' });
     await sectionMenu.locator('summary').click();
     await expect(sectionMenu.locator('a[href="/cost-reviews"]')).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -297,6 +300,7 @@ export async function browserChecks(base, db) {
     }
     // Numbering preference survives reload, and each new invoice asks auto vs manual on a phone.
     await page.goto('/invoices/new');
+    await revealNumbering(page);
     await expect(page.getByText('Jak ponumerować tę fakturę?')).toBeVisible();
     await page.getByRole('button', { name: 'Wpisz numer ręcznie', exact: true }).click();
     await page.getByLabel('Numer faktury', { exact: true }).fill('KLIENT-007/2026');
@@ -320,6 +324,7 @@ export async function browserChecks(base, db) {
     await page.getByRole('button', { name: 'Zapisz format', exact: true }).click();
     await expect(page.getByText('Zapisano numerację firmy', { exact: true })).toBeVisible();
     await page.reload();
+    await revealNumbering(page);
     await expect(page.getByText('Jak ponumerować tę fakturę?')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Kontynuuj automatycznie', exact: true })).toHaveAttribute('aria-pressed', 'false');
     await page.getByRole('button', { name: 'Kontynuuj automatycznie', exact: true }).click();
@@ -337,6 +342,7 @@ export async function browserChecks(base, db) {
     assert.equal(await page.evaluate(key=>localStorage.getItem(key),snapshot[0]),snapshot[1]);
     await page.getByRole('button', { name: 'Przywróć', exact: true }).click();
     await expect(page.getByLabel('Numer faktury', { exact: true })).toHaveValue('RECOVER-009');
+    await revealNumbering(page);
     await expect(page.getByRole('button', { name: 'Wpisz numer ręcznie', exact: true })).toHaveAttribute('aria-pressed', 'true');
     console.log('[browser-stage] feature form controls');
     await auditFeatureControls(page, context, db, {companyId:company.id,contractorId:contractor.id});

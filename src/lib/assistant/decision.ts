@@ -1,3 +1,4 @@
+import { invoiceNumberSeries } from "../invoice-numbering";
 import type { Bill } from "./analysis";
 import { round2 } from "../tax/money";
 import { isIsoCalendarDate } from "../nbp";
@@ -82,10 +83,24 @@ export function decision(today: string, kind: number, values: string[], start: n
     return { month: periods(today, num), base: base / 100, after: after / 100, delta: (after - base) / 100 };
   });
 }
-export function gaps(invoices: Bill[]) {
+export function gaps(invoices: Bill[], pattern?: string | null) {
   const series = new Map<string, Map<number, string>>();
   for (const b of invoices) {
     if (b.kind !== "sale") continue;
+    if (pattern) {
+      try {
+        const { regex } = invoiceNumberSeries(pattern, b.date, "FV");
+        const match = regex.exec(b.number);
+        if (match && Number.isSafeInteger(Number(match[1]))) {
+          const group = regex.source;
+          if (!series.has(group)) series.set(group, new Map());
+          series.get(group)!.set(Number(match[1]), b.number);
+          continue;
+        }
+      } catch {
+        continue;
+      }
+    }
     const m = b.number.match(/^([^0-9]*)(\d{2,7})([\/-]\d{4})$/);
     if (!m) continue;
     const group = m[1] + "#" + m[3];
@@ -95,11 +110,7 @@ export function gaps(invoices: Bill[]) {
   return [...series.values()]
     .flatMap((list) => {
       const nums = [...list.keys()].sort((a, b) => a - b);
-      return nums
-        .slice(1)
-        .flatMap((n, i) =>
-          n - nums[i] > 1 && n - nums[i] <= 10 ? [list.get(nums[i]) + " – " + list.get(n)] : [],
-        );
+      return nums.slice(1).flatMap((n, i) => (n - nums[i] > 1 ? [list.get(nums[i]) + " – " + list.get(n)] : []));
     })
     .slice(0, 10);
 }

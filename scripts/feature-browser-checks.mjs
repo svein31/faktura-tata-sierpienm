@@ -1,3 +1,4 @@
+import { revealNumbering } from "./audit/numbering-panel.mjs";
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { mobileLayoutDefects } from './mobile-audit.mjs';
@@ -106,6 +107,7 @@ export async function auditFeatureControls(page, context, db, fixture) {
     await page.getByRole('link',{name:'Wystaw fakturę',exact:true}).click();
     await expect(page.getByRole('textbox',{name:'Nazwa pozycji 1',exact:true})).toHaveValue('');
     await expect(page.locator('#invoice-contractorId')).not.toContainText('Searchable Buyer');
+    await revealNumbering(page);
     await expect(page.getByText('Jak ponumerować tę fakturę?')).toBeVisible();
     await page.getByRole('button',{name:'Kontynuuj automatycznie',exact:true}).click();
     await expect(page.getByLabel('Numer faktury',{exact:true})).toHaveValue(/KLIENT\/001\/\d{4}/);
@@ -114,6 +116,7 @@ export async function auditFeatureControls(page, context, db, fixture) {
     await expect(page.getByRole('textbox',{name:'Nazwa pozycji 1',exact:true})).toHaveValue('');
     checks.push('New invoice clears edited buyer and lines, honors company numbering and resets on the same route');
     await page.setViewportSize({width:390,height:844});
+    await revealNumbering(page);
     await page.getByRole('button',{name:'Kontynuuj automatycznie',exact:true}).click();
     await page.getByRole('textbox',{name:'Nazwa pozycji 1',exact:true}).fill('Phone new form');
     await page.getByRole('link',{name:'Wystaw nową fakturę',exact:true}).click();

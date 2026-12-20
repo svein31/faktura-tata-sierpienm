@@ -1,3 +1,4 @@
+import { CostIndex } from "../document-control";
 import type { Bill, Movement, Tip } from "./analysis";
 import { isIsoCalendarDate } from "../nbp";
 import { addCalendarDays } from "../scheduling";
@@ -5,11 +6,10 @@ const norm = (x: string) => x.toLowerCase().replace(/\s+/gu, " ").trim();
 const cents = (n: number) => Math.round(n * 100);
 export function safeguards(bills: Bill[], movements: Movement[]) {
   const alerts: Tip[] = [];
-  const seen = new Map<string, Bill>();
+  const seen = new CostIndex<Bill>();
   for (const b of bills) {
-    if (!b.number || !b.party || b.kind === "sale") continue;
-    const key = JSON.stringify([norm(b.party), norm(b.number).replace(/\s+/g, ""), b.date.slice(0, 4)]);
-    const previous = seen.get(key);
+    if (!b.number || (!b.party && !b.nip) || b.kind === "sale") continue;
+    const previous = seen.add(b);
     if (
       previous &&
       (previous.currency !== b.currency || cents(previous.gross) !== cents(b.gross) || previous.date !== b.date)
@@ -17,14 +17,13 @@ export function safeguards(bills: Bill[], movements: Movement[]) {
       alerts.push({
         kind: "Kontrola",
         signal: "duplicate",
+        sourceId: b.id,
         title: "Rozbieżne wersje · " + b.number,
-        reason:
-          "Ten sam dostawca i numer, ale inna data, kwota lub waluta. Sprawdź obie wersje przed zapłatą. Kwoty mogą się powtarzać w prognozie.",
+        reason: "Różne daty, kwoty lub waluty dla powiązanych dokumentów. Sprawdź obie wersje przed zapłatą.",
         href: b.kind === "expense" ? "/expenses?expenseId=" + b.id : "/invoices/" + b.id,
         action: "Porównaj dokument",
       });
     }
-    seen.set(key, b);
   }
   const accounts = new Map<string, { day: string; iban: string }[]>();
   const alerted = new Set<string>();
@@ -48,6 +47,7 @@ export function safeguards(bills: Bill[], movements: Movement[]) {
       alerts.push({
         kind: "Kontrola",
         signal: "account",
+        sourceId: t.id,
         title: "Inny rachunek · " + t.party,
         reason:
           "W przelewie z " +

@@ -182,6 +182,9 @@ export function Flows({ id, list }: { id: string; list: Signal[] }) {
                   late: "Przygotuj przypomnienie do sprawdzenia",
                   large: "Pokaż alert właścicielowi",
                   supplier: "Podpowiedz kategorię przy przeglądaniu niezatwierdzonych zakupów",
+                  account:"Zweryfikuj nowy rachunek odbiorcy",
+                  duplicate:"Sprawdź powtórzone dokumenty i operacje",
+                  closed:"Porównaj dokument z zamkniętym okresem",
                   missing: "Dodaj zadanie odnalezienia dokumentu",
                 }[draft.type]
               }

@@ -186,7 +186,7 @@ function incomingFixture(state = {}) {
   const catalog = (state.contractors || (state.existingContractor
     ? [{ id: contractorId, companyId: state.personal ? null : companyId, userId, nip: '9876543210' }] : [])).map(row => ({ ...row }));
   let inTransaction = false, downloads = 0;
-  const profile = state.personal ? null : { id: companyId, userId: ownerId, nip: '1234567890', ksefEnvironment: 'test' };
+  const profile = state.personal ? null : { id: companyId, userId: ownerId, nip: '1234567890', ksefEnvironment: state.environment || 'test' };
   const reservationDelegate = { create: async ({ data }) => {
     if (state.duplicate) throw Object.assign(new Error('Already reserved'), { code: 'P2002' });
     writes.reservation++; return { id: 'synthetic-reservation', ...data };
@@ -213,7 +213,7 @@ function incomingFixture(state = {}) {
     invoice: { create: async ({ data }) => { writes.invoice++; return { id: invoiceId, ...data }; } } };
   const db = { companyProfile: { findUnique: async () => profile, findFirst: async () => profile },
     companySettings: { findUnique: async () => ({ nip: '1234567890' }) },
-    ksefSettings: { findUnique: async () => ({ environment: 'test' }), upsert: async () => { writes.cursor++; } },
+    ksefSettings: { findUnique: async () => ({ environment: state.environment || 'test' }), upsert: async () => { writes.cursor++; } },
     ksefSession: { findFirst: async () => ({ id: 'synthetic-session', accessToken: 'synthetic scoped token' }) },
     invoice: { findMany: async () => [] },
     ksefIncomingImport: { ...reservationDelegate, deleteMany: async () => ({ count: 0 }),
@@ -227,7 +227,7 @@ function incomingFixture(state = {}) {
     '@/lib/email/sender': { sendEmail: async () => ({}) },
     '@/lib/email/verification': { isEmailVerifiedForSending: () => false },
     '@/lib/ksef/client': { KsefApiError: class extends Error {}, KsefClient: class {
-      environment = 'test';
+      environment = state.environment || 'test';
       async queryIncomingInvoices() {
         assert.equal(inTransaction, false, 'Provider queries stay outside database transactions');
         return { invoiceHeaders: [{ ksefNumber: 'SYNTHETIC-KSEF-1' }], hasMore: false };
@@ -293,7 +293,7 @@ test('revocation during provider download denies import writes and releases the 
 test('authorized incoming sync fences reservation and contractor/invoice/link writes separately', async t => {
   for (const existingContractor of [false, true]) {
     await t.test(`existing contractor: ${existingContractor}`, async () => {
-      const f = incomingFixture({ existingContractor }), response = await f.route.POST(incomingRequest());
+      const f = incomingFixture({ existingContractor, environment:'production' }), response = await f.route.POST(incomingRequest());
       const result = await response.json();
       assert.equal(response.status, 200, JSON.stringify(result)); assert.equal(result.importedCount, 1);
       assert.equal(f.downloads(), 1);
@@ -336,7 +336,7 @@ test('personal legacy incoming sync updates only actor global sellers, including
       const foreign = { id: '1'.repeat(24), companyId: '2'.repeat(24), userId, nip: '9876543210', name: 'Company catalog seller' };
       const globalSeller = { id: contractorId, userId, nip: foreign.nip, name: 'Legacy global seller', ...globalCompany };
       const otherActor = { id: '3'.repeat(24), userId: ownerId, nip: foreign.nip, name: 'Other actor global seller', companyId: null };
-      const f = incomingFixture({ personal: true, contractors: [foreign, otherActor, globalSeller] });
+      const f = incomingFixture({ personal: true, environment:'production', contractors: [foreign, otherActor, globalSeller] });
       assert.equal((await f.route.POST(incomingRequest(true))).status, 200);
       assert.deepEqual(f.catalog[0], foreign); assert.deepEqual(f.catalog[1], otherActor);
       assert.deepEqual(f.updatedContractorIds, [contractorId]); assert.deepEqual(f.createdContractors, []);
@@ -357,4 +357,11 @@ test('background receipt is owner-scoped and pending, without outbound email or 
     assert.equal(f.writes.cursor,0);
     assert.equal(state.emails,0);
   }
+});
+
+test("training KSeF receipt cannot overwrite existing contractor details",async()=>{
+ const f=incomingFixture({existingContractor:true});
+ assert.equal((await f.route.POST(incomingRequest())).status,200);
+ assert.deepEqual(f.updatedContractorIds,[]);
+ assert.equal(f.writes.invoice,1);
 });

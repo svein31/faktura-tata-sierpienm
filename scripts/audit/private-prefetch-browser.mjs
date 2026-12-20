@@ -117,7 +117,8 @@ export async function auditPrivatePrefetchBrowser(browser, { base, engine, stora
     const sidebar = page.locator('aside').getByRole('navigation', { name: 'Menu główne', exact: true });
     await expect(sidebar).toBeVisible();
     const analyticsLink = sidebar.locator('a[href="/analytics"]');
-    await expect(analyticsLink).toBeVisible();
+    const reports = sidebar.getByRole('button', { name: 'Raporty', exact: true });
+    await expect(reports).toBeVisible();
     assert.equal(await page.evaluate(() => document.activeElement?.closest('a[href]') !== null), false, 'Baseline must not focus a navigation link');
 
     // No pointer movement, focus or control activation occurs before this snapshot.
@@ -140,6 +141,8 @@ export async function auditPrivatePrefetchBrowser(browser, { base, engine, stora
     // This request is allowed only after the baseline has passed and a user clicks.
     phase = 'user-navigation';
     const navigationStart = requests.length;
+    await reports.click();
+    await expect(analyticsLink).toBeVisible();
     await analyticsLink.click();
     await expect(page).toHaveURL(url => normalizedPath(url.pathname) === '/analytics');
     await expect(page.locator('main').getByRole('heading', { name: 'Analityka', exact: true })).toBeVisible();

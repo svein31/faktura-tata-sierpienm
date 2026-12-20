@@ -110,6 +110,8 @@ export function QuickSetup() {
               <Link className={link} href="/settings/companies">
                 Uzupełnij dane i rachunek
               </Link>
+              <p className="text-muted-foreground">Transakcje możesz później wpisać w Finansach lub wczytać z pliku. Nie podawaj loginu do banku.</p>
+              {canIssue&&company.companyName&&company.nip&&company.street&&company.city&&company.postalCode&&<Button variant="outline" type="button" onClick={()=>persist(7)}>Dane są poprawne · przejdź do faktury</Button>}
             </>
           )}
           {step === 1 && (

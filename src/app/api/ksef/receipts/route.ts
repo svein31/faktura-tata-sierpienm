@@ -1,3 +1,5 @@
+import {inspectHistory} from "@/lib/ksef/receipts";
+import type {Search} from "@/lib/ksef/history";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { ApiError, handleApiError, json, readJson } from "@/lib/api";
@@ -70,6 +72,7 @@ export async function POST(req: Request) {
       )
         throw new ApiError(400, "Sprawdź firmę, NIP i zapisane środowisko KSeF.");
     }
+    if(body.action==="history")return json(await inspectHistory(id,body as unknown as Search));
     async function save(patch: {
       interval?: number;
       nextRun?: Date;

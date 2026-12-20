@@ -940,7 +940,13 @@ iframe#nl-badge-frame[title="Powered by Netlify"] { display: none !important; }
   @media (min-width: 768px) { .invoice-action-dock { bottom: 20px; padding-inline: 24px; } }
   @media (min-width: 1024px) { .invoice-action-dock { padding-left: calc(16rem + 32px); padding-right: 32px; } }
   @media (max-width: 639px) {
-    .invoice-action-bar { padding: 12px; gap: 8px; }
+    .invoice-action-bar { padding: 8px; gap: 6px; }
+    .invoice-action-bar > :first-child { display: flex; width:100%; align-items: center; justify-content: space-between; flex-wrap:wrap; gap: 4px; overflow-wrap:anywhere; }
+    .invoice-action-bar > :last-child { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+    .invoice-action-bar > :last-child > button { padding-inline:4px; white-space: normal; height:auto; min-height:40px; }
+    .invoice-action-bar > :last-child > button:last-child:nth-child(odd) { grid-column:1/-1; }
+    .invoice-action-bar > :last-child > button svg { display:none; }
+    .invoice-editor > div:first-child > :not(:first-child) { margin-top:12px; }
     .invoice-action-bar > :last-child { flex: 1 1 100%; justify-content: stretch; }
     .invoice-action-bar > :last-child > button { flex: 1 1 auto; font-size: 12px; }
   }

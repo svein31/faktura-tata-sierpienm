@@ -91,7 +91,8 @@ export default async function LandingPage() {
             <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-foreground sm:mt-6 sm:text-5xl lg:text-6xl leading-[1.12]">Faktury VAT online z KSeF</h1>
 
             <p className="mt-4 text-base sm:mt-5 sm:text-lg leading-relaxed text-muted-foreground max-w-2xl mx-auto">
-              Program do faktur dla JDG i małych firm. Wystawiaj faktury online, pobieraj dane po NIP i współpracuj z księgową.
+              Wystaw fakturę. Ogarnij koszty. Wiedz, ile zostaje.
+              <span className="mt-2 block text-sm">Sprzedaż, odbiór zakupów z KSeF, skaner OCR i prognozy dla małej firmy w jednym miejscu.</span>
             </p>
 
             {/* CTA Buttons */}

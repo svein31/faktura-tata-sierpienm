@@ -1,4 +1,6 @@
-import {signals} from "@/lib/assistant/flows";
+import { costApproval } from "@/lib/document-control";
+import { DEFAULT_INVOICE_PATTERN } from "@/lib/invoice-numbering";
+import { signals } from "@/lib/assistant/flows";
 import { aiSettings, aiContext, explain } from "@/lib/assistant/explain";
 import { rateLimitSubject } from "@/lib/rate-limit";
 import { readJson } from "@/lib/api";
@@ -68,6 +70,9 @@ async function run(req: Request, ask: boolean) {
           status: true,
           documentStatus: true,
           approvalStatus: true,
+          ksef: true,
+          nip: true,
+          costReviewId: true,
           isProforma: true,
           issuedAt: true,
           isCorrection: true,
@@ -91,6 +96,11 @@ async function run(req: Request, ask: boolean) {
           issueDate: true,
           dueDate: true,
           workflowStatus: true,
+          contractorNip: true,
+          nip: true,
+          costReviewId: true,
+          scanId: true,
+          isKsefSource: true,
           contractorName: true,
           currency: true,
           totalGross: true,
@@ -128,46 +138,79 @@ async function run(req: Request, ask: boolean) {
     ]);
     const names = await prisma.contractor.findMany({
       where: { companyId, id: { in: [...new Set(invoices.map((i) => i.contractorId).filter(objectId))] } },
-      select: { id: true, name: true },
+      select: { id: true, name: true, nip: true },
     });
-    const parties = new Map(names.map((row) => [row.id, row.name]));
+    const parties = new Map(names.map((row) => [row.id, row]));
     const late = (date: string, created: Date) =>
       periods.some((p) => p.month === date.slice(0, 7) && p.closedAt && created > p.closedAt);
+    const idsToReview = [...new Set([...invoices, ...expenses].map((d) => d.costReviewId).filter(objectId))];
+    const decisions = idsToReview.length
+      ? await prisma.costReview.findMany({
+          where: { companyId, id: { in: idsToReview } },
+          select: { id: true, status: true, documentId: true, documentType: true },
+        })
+      : [];
+    const approval = costApproval(new Map(decisions.map((d) => [d.id, d])));
     const bills: Bill[] = invoices
       .filter(
         (i) => isAccountingInvoice(i) && !i.isCorrection && i.status !== "draft" && i.documentStatus !== "ready",
       )
-      .map((i) => ({
-        id: i.id,
-        number: i.number,
-        kind: i.type === "sale" ? "sale" : "purchase",
-        clientId: i.contractorId,
-        party: parties.get(i.contractorId) || "",
-        date: i.issueDate,
-        due: i.dueDate,
-        currency: i.currency,
-        gross: i.totalGross || 0,
-        paid: i.status === "paid" || i.paymentStatus === "paid" ? i.totalGross || 0 : i.paidAmount || 0,
-        reference: i.ksefNumber,
-        review: i.type === "purchase" && i.approvalStatus !== "approved",
-        late: late(i.issueDate, i.createdAt),
-      }));
-    for (const e of expenses)
+      .map((i) => {
+        const meta = i.ksef as { number?: unknown } | null;
+        const state =
+          i.type === "sale"
+            ? "accepted"
+            : approval(
+                i.id,
+                i.costReviewId,
+                "invoice",
+                i.approvalStatus === "approved",
+                i.approvalStatus === "rejected",
+              );
+        return {
+          id: i.id,
+          number: i.number,
+          kind: i.type === "sale" ? "sale" : "purchase",
+          clientId: i.contractorId,
+          party: parties.get(i.contractorId)?.name || "",
+          nip: i.nip || parties.get(i.contractorId)?.nip,
+          date: i.issueDate,
+          due: i.dueDate,
+          currency: i.currency,
+          gross: i.totalGross || 0,
+          paid: i.status === "paid" || i.paymentStatus === "paid" ? i.totalGross || 0 : i.paidAmount || 0,
+          reference: i.ksefNumber || (typeof meta?.number === "string" ? meta.number : null),
+          review: state === "pending",
+          rejected: state === "rejected",
+          late: late(i.issueDate, i.createdAt),
+        };
+      });
+    for (const e of expenses) {
+      const state = approval(
+        e.id,
+        e.costReviewId,
+        "expense",
+        ["verified", "sent_to_accountant"].includes(e.workflowStatus),
+      );
       bills.push({
         id: e.id,
         number: e.number,
         kind: "expense",
         party: e.contractorName,
+        nip: e.contractorNip || e.nip,
         date: e.issueDate,
         due: e.dueDate,
         currency: e.currency,
         gross: e.totalGross,
         paid: e.paymentStatus === "paid" ? e.totalGross : 0,
         reference: e.ksefRefNumber,
-        review: !["verified", "sent_to_accountant"].includes(e.workflowStatus),
+        ksefSource: !e.scanId && Boolean(e.isKsefSource || e.ksefRefNumber),
+        review: state === "pending",
+        rejected: state === "rejected",
         category: e.category,
         late: late(e.issueDate, e.createdAt),
       });
+    }
     if (banking) {
       const ids = bills.filter((b) => b.kind === "sale" && b.paid === b.gross && b.gross > 0).map((b) => b.id);
       if (ids.length) {
@@ -203,6 +246,12 @@ async function run(req: Request, ask: boolean) {
           pending: PENDING_BANK_STATUSES.includes(t.matchStatus),
         })),
       today,
+      (
+        await prisma.companyProfile.findUnique({
+          where: { id: companyId },
+          select: { invoiceNumberPattern: true },
+        })
+      )?.invoiceNumberPattern || DEFAULT_INVOICE_PATTERN,
     );
     // Keep urgent notifications visible even when the response reaches its display limit.
     const rank = { Termin: 0, Księgowość: 1, Kontrola: 2, "Brak dokumentu": 3, Koszty: 4 };
@@ -218,7 +267,7 @@ async function run(req: Request, ask: boolean) {
     }
     return json({
       aiEnabled: !!model,
-      signals:owner===user.id?signals(bills,report.tips):undefined,
+      signals: owner === user.id ? signals(bills, report.tips) : undefined,
       ...report,
       today,
       since,

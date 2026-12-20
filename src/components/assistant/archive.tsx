@@ -56,6 +56,7 @@ function Rows({ rows }: { rows: Bill[] }) {
   );
 }
 export function Archive({ rows }: { rows: Bill[] }) {
+  const {masked}=useLayoutPrefs();
   const company = useAppStore((s) => s.company),
     companyId = useAppStore((s) => s.selectedCompanyId);
   const [list, set] = useState<{ id: string; createdAt: string }[]>([]),
@@ -117,6 +118,11 @@ export function Archive({ rows }: { rows: Bill[] }) {
       {write && rows.length > 0 && (
         <details className="space-y-3">
           <summary className="cursor-pointer text-primary">Sprawdź i zapisz partię ({rows.length})</summary>
+          {!masked&&Array.from(new Set(rows.map(r=>r.currency))).map(currency=>{
+           const items=rows.filter(r=>r.currency===currency);
+           const sum=(k:"paid"|"gross")=>(items.reduce((a,r)=>a+Math.round(r[k]*100),0)/100).toFixed(2);
+           return <p key={currency}>{currency} · {items.length} dok. · brutto {sum("gross")} · zapłacono {sum("paid")}</p>
+          })}
           <Rows rows={rows} />
           <Button disabled={busy} onClick={() => send("save")}>
             Zapisz w archiwum ({rows.length})

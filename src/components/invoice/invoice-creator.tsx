@@ -1220,7 +1220,7 @@ export function InvoiceCreator() {
         {/* Pasek statusu autozapisu */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-foreground">Status wersji roboczej:</span>
+            <span className="font-semibold text-foreground">Szkic</span>
             {autosaveStatus === "saving" ? (
               <span className="inline-flex items-center gap-1 text-warning dark:text-warning">
                 <span className="h-2 w-2 rounded-full bg-warning animate-pulse" />
@@ -1232,7 +1232,7 @@ export function InvoiceCreator() {
                 Zapisano lokalnie
               </span>
             ) : (
-              <span className="text-muted-foreground">Bieżący stan gotowy do edycji</span>
+              <span className="text-muted-foreground">Gotowy do edycji</span>
             )}
           </div>
           <div className="flex items-center gap-2">
@@ -1387,6 +1387,8 @@ export function InvoiceCreator() {
         )}
 
         {/* Sprzedawca (Wystawca faktury) oraz typ dokumentu */}
+        <details className="group rounded-xl border bg-card open:border-0" open={editing||isPurchase||form.isCorrection||form.isProforma||!effectiveSellerCompany.companyName||!!fieldErrors.number||!!fieldErrors.numberMode||!!fieldErrors.sellerCompanyId||!!numberPreview.error?true:undefined}>
+          <summary className="cursor-pointer break-words p-3 text-sm font-medium">Firma, typ i numer · {effectiveSellerCompany.companyName||"Uzupełnij dane firmy"} · {!editing&&!numberMode?"Wybierz numerację":form.number||suggestedNumber||"Numer automatyczny"}</summary>
         <Card className="border-primary/25 bg-card">
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-3">
             <div>
@@ -1528,6 +1530,7 @@ export function InvoiceCreator() {
           </CardContent>
         </Card>
 
+        </details>
         {/* ── KROK 1: Kontrahent ── */}
         <Card id="section-party" tabIndex={-1} className="scroll-mt-24 border-border shadow-xs focus-visible:ring-2 focus-visible:ring-primary">
           <CardHeader className="pb-3">

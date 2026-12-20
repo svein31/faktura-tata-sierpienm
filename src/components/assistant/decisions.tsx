@@ -9,7 +9,7 @@ import { formatMoney } from "@/lib/format";
 import type { Analysis } from "@/lib/assistant/analysis";
 import { decision, decisions, customers, dailyBuffer } from "@/lib/assistant/decision";
 const money = (n: number) => formatMoney(n, "PLN");
-type Ranking = { clients: ReturnType<typeof customers>; limited: boolean; omitted: number; projects: number };
+type Ranking = { standalone:number; clients: ReturnType<typeof customers>; limited: boolean; omitted: number; projects: number };
 const grid = "grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3";
 const muted = "text-sm text-muted-foreground";
 const tabStyle = "flex min-h-11 items-center gap-2 rounded-lg px-3 text-left font-medium hover:bg-primary/10";
@@ -261,7 +261,7 @@ export function Decisions({ data, id }: { data: Analysis & { today: string; limi
       {tab === 1 && (
         <>
           <p className={muted}>
-            Wyniki netto projektów w PLN dla jednego przypisanego klienta, od początku projektu. Koszty obejmują
+            Sprzedaż netto w PLN z projektów jednego klienta i faktur poza projektami. Przy niepełnych kosztach wynik jest orientacyjny. Koszty obejmują
             zarejestrowany czas i materiały zgodnie z ustawieniem projektu. Marża dotyczy wyłącznie powiązanych
             danych.
           </p>
@@ -277,7 +277,7 @@ export function Decisions({ data, id }: { data: Analysis & { today: string; limi
             <>
               <p>
                 Uwzględnione projekty · {rank.projects}. Pominięte · {rank.omitted} (różne waluty, brak lub wielu
-                klientów). {rank.limited ? "Analiza ostatnich 30 projektów." : ""}
+                klientów). Faktury bez projektu · {rank.standalone}.
               </p>
               {rank.clients.map((row) => (
                 <div key={row.id} className="space-y-2 border-t pt-3">
@@ -290,8 +290,8 @@ export function Decisions({ data, id }: { data: Analysis & { today: string; limi
                     <strong className={row.profit < 0 ? "text-finance-warning" : ""}>
                       Wynik {money(row.profit)}
                     </strong>
-                    <span>Marża {row.margin === null ? "—" : row.margin + "%"}</span>
-                    <span>Czas {(row.minutes / 60).toFixed(1)} godz.</span>
+                    <span>Marża {row.incomplete||row.margin === null ? "—" : row.margin + "%"}</span>
+                    {row.minutes>0&&<span>Przychód na godzinę {money(row.revenue*60/row.minutes)}</span>}<span>Czas {(row.minutes / 60).toFixed(1)} godz.</span>
                     <span>Śr. opóźnienie {row.delay === null ? "brak danych" : row.delay + " dni"}</span>
                   </div>
                 </div>
@@ -311,7 +311,7 @@ export function Decisions({ data, id }: { data: Analysis & { today: string; limi
       {tab === 2 && (
         <>
           <p className={muted}>
-            Podejrzane luki w numeracji rocznej sprzedaży (np. FV0001/2026). Zmiana serii, anulowanie lub korekta
+            Sprawdź numery sprzedaży pomiędzy wskazanymi dokumentami. Zmiana serii, anulowanie lub korekta
             też mogą powodować lukę.
           </p>
           {data.numbering.length ? (

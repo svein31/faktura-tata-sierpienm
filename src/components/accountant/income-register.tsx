@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import {register} from "@/lib/tax/cross-check";
 import { BookOpen } from "lucide-react";
 import { Input, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -102,6 +103,7 @@ function Editor(props: Props) {
   const { book, work, revision, edit } = sheet;
   const pending = work.rows.filter((r) => !r.accepted).length;
   const count = book.entries.filter((d) => ["pending", "conflict"].includes(d.status)).length;
+  const verified=register(work,kind,book.period,revision);
   const active = sheet;
   function update(patch: Partial<Work>) {
     confirm(false);
@@ -125,7 +127,7 @@ function Editor(props: Props) {
       if (!r.ok) throw Error(d.error);
       set({ ...active, revision: d.revision });
       mark(false);
-      say("Zapisano arkusz firmy.");
+      say("Zapisano arkusz firmy. Odśwież prognozę przed pobraniem deklaracji.");
     } catch (e) {
       say(e instanceof Error ? e.message : "Błąd zapisu.");
     } finally {
@@ -168,7 +170,10 @@ function Editor(props: Props) {
         kwot z prognozy. Sprawdź każdy wpis. Zapis arkusza nie zmienia faktur ani zamkniętych okresów.
       </p>
       <div className="space-y-1 rounded-lg bg-muted/50 p-3">
-        <strong>{summary}</strong>
+        <strong>Cały arkusz · {summary}</strong>
+        <p>Zaakceptowane · przychód {formatMoney(verified.sales/100,"PLN")} {flat?"":" · koszty "+formatMoney(verified.costs/100,"PLN")}</p>
+        {flat&&Object.entries(verified.rates).map(([rate,value])=><p key={rate}>Stawka {rate}% · {formatMoney(value/100,"PLN")} · przed odliczeniami i zaokrągleniem podatku {formatMoney(Math.round(value*Number(rate)/100)/100,"PLN")}</p>)}
+        {(verified.invalid>0||verified.manual>0)&&<p role="status">Ręczne wpisy · {verified.manual}. Niepoprawne dane · {verified.invalid}. Prognoza pomija ręczne wpisy.</p>}
         <p>
           Do sprawdzenia w arkuszu · {pending} z {work.rows.length}. Konflikty i oczekujące koszty · {count}.
           Skany OCR · {book.scans}.

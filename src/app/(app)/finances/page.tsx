@@ -1,5 +1,8 @@
 "use client";
-import {BankFeed} from "@/components/assistant/bank";
+import {manualStatement,type ManualEntry} from "@/lib/banking/manual";
+import {warsawDate} from "@/lib/scheduling";
+const emptyEntry=():ManualEntry=>({date:warsawDate(),direction:"in",amount:"",currency:"PLN",title:"",reference:"",name:""});
+import {ManualTransaction} from "@/components/assistant/bank";
 import { PendingTransactions } from "@/components/banking/pending-transactions";
 import { TransferPack } from "@/components/banking/transfer-pack";
 import { isAccountingInvoice } from "@/lib/accountant-summary";
@@ -44,14 +47,20 @@ export default function FinancesPage() {
   const invoices = useCompanyInvoices();
 
   const [importModalOpen, setImportModalOpen] = React.useState(false);
-  const [csvContent, setCsvContent] = React.useState("");
+  const [fileContent, setCsvContent] = React.useState("");
+  const [manual,setManual]=React.useState(false);
+  const [entry,setEntry]=React.useState(emptyEntry);
+  const csvContent=manual?manualStatement(entry):fileContent;
+  function openImport(single:boolean){
+    setManual(single);setEntry(emptyEntry());setStep("upload");setCsvContent("");setBankFormat("generic");setApprovedRows([]);setImportModalOpen(true);
+  }
   const [bankFormat, setBankFormat] = React.useState("generic");
   const [importing, setImporting] = React.useState(false);
   const [matchedTransactions, setMatchedTransactions] = React.useState<BankStatementTransaction[]>([]);
   const [approvedRows, setApprovedRows] = React.useState<string[]>([]);
   const [bankRevision, refreshBank] = React.useReducer(n => n + 1, 0);
   const importGeneration = React.useRef(0);
-  React.useEffect(() => { ++importGeneration.current; setImporting(false); setImportModalOpen(false); setMatchedTransactions([]); setApprovedRows([]); setCsvContent(""); setStep("upload"); }, [selectedCompanyId]);
+  React.useEffect(() => { ++importGeneration.current; setEntry(emptyEntry()); setImporting(false); setImportModalOpen(false); setMatchedTransactions([]); setApprovedRows([]); setCsvContent(""); setStep("upload"); }, [selectedCompanyId]);
   const [step, setStep] = React.useState<"upload" | "preview">("upload");
 
   // Wyliczenie Aging (starzenie należności)
@@ -105,7 +114,7 @@ export default function FinancesPage() {
   const handleParseCsv = async () => {
     if (!selectedCompanyId) { toast("error", "Wybierz firmę", "Import wyciągu wymaga wskazania firmy."); return; }
     if (!csvContent.trim()) {
-      toast("error", "Błąd", "Wklej treść pliku CSV lub wybierz plik.");
+      toast("error", "Błąd", manual?"Podaj datę, dodatnią kwotę do dwóch miejsc po przecinku, walutę i tytuł.":"Wklej treść pliku CSV lub wybierz plik.");
       return;
     }
 
@@ -129,7 +138,7 @@ export default function FinancesPage() {
       if (useAppStore.getState().selectedCompanyId !== importCompanyId || ticket !== importGeneration.current) return;
       if (res.ok && data.transactions) {
         setMatchedTransactions(data.transactions);
-        setApprovedRows(data.transactions.filter((item: BankStatementTransaction) => item.matchedInvoiceId || item.matchedExpenseId).map((item: BankStatementTransaction) => item.id));
+        setApprovedRows(manual?[]:data.transactions.filter((item: BankStatementTransaction) => item.matchedInvoiceId || item.matchedExpenseId).map((item: BankStatementTransaction) => item.id));
         setStep("preview");
         toast("info", "Rozpoznano transakcje", `Dopasowano ${data.matchedCount} z ${data.rowCount} operacji.`);
       } else {
@@ -156,6 +165,7 @@ export default function FinancesPage() {
           bankFormat,
           companyId: selectedCompanyId,
           applyPayments: true,
+          ...(manual?{filename:"Wpis ręczny",manual:true}:{}),
           reviewMode: true,
           selections: matchedTransactions.filter(item => approvedRows.includes(item.id) && (item.matchedInvoiceId || item.matchedExpenseId)).map(item => ({ transactionId: item.id, documentId: item.matchedInvoiceId || item.matchedExpenseId, documentRevision: item.matchedDocumentRevision, kind: item.matchedInvoiceId ? "invoice" : "expense", amount: Math.abs(item.amount) })),
         }),
@@ -166,7 +176,7 @@ export default function FinancesPage() {
       if (res.ok) {
         toast(
           "success",
-          "Wyciąg zaimportowany",
+          manual?(data.skippedCount?"Operacja już zapisana":"Dodano transakcję"):"Wyciąg zaimportowany",
           `Rozliczono ${data.appliedCount} płatności. Pominięto wcześniej zapisane operacje: ${data.skippedCount || 0}.`
         );
         setImportModalOpen(false);
@@ -204,11 +214,11 @@ export default function FinancesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Finanse i Rozliczenia"
-        description="Analiza starzenia należności (Aging), bilans przepływów pieniężnych oraz rozliczenie wyciągów CSV, MT940 i camt.053. Podsumowania poniżej dotyczą dokumentów PLN."
+        description="Wpisz operację ręcznie lub wczytaj CSV, MT940 albo camt.053. Aplikacja nie łączy się z bankiem. Podsumowania poniżej dotyczą dokumentów PLN."
         actions={
-          <Button onClick={() => setImportModalOpen(true)} className="rounded-xl gap-2 shadow-xs">
+          <div className="flex flex-wrap gap-2"><Button onClick={()=>openImport(true)}>Dodaj transakcję</Button><Button variant="outline" onClick={() => openImport(false)} className="rounded-xl gap-2 shadow-xs">
             <Upload className="h-4 w-4" /> Importuj wyciąg
-          </Button>
+          </Button></div>
         }
       />
 
@@ -364,7 +374,7 @@ export default function FinancesPage() {
         </div>
       </Card>
 
-      <TransferPack />
+      <TransferPack key={String(selectedCompanyId)+":"+bankRevision} />
       <PendingTransactions refreshKey={bankRevision} />
       {/* Modal importu wyciągu bankowego CSV */}
       <Dialog
@@ -375,8 +385,8 @@ export default function FinancesPage() {
           setStep("upload");
           setCsvContent("");
         }}
-        title="Import wyciągu bankowego"
-        description="Wczytaj wyciąg, sprawdź propozycje i zaznacz płatności, które chcesz zatwierdzić."
+        title={manual?"Dodaj transakcję":"Import wyciągu bankowego"}
+        description="Sprawdź dane i zaznacz płatności do rozliczenia. Zapis odbywa się wyłącznie w aplikacji."
         dismissible={!importing}
         size="lg"
         footer={
@@ -386,24 +396,23 @@ export default function FinancesPage() {
                 Anuluj
               </Button>
               <Button onClick={handleParseCsv} loading={importing} className="gap-2 font-semibold">
-                Dalej: Rozpoznaj transakcje →
+                {manual?"Sprawdź operację":"Dalej: Rozpoznaj transakcje →"}
               </Button>
             </div>
           ) : (
             <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <Button variant="ghost" disabled={importing} onClick={() => setStep("upload")}>
-                ← Wróć do pliku
+                {manual?"Popraw dane":"← Wróć do pliku"}
               </Button>
               <Button onClick={handleApplyPayments} loading={importing} className="gap-2 font-semibold">
-                {approvedRows.length ? `Importuj i zatwierdź płatności (${approvedRows.length})` : "Importuj bez rozliczania płatności"}
+                {approvedRows.length ? `Importuj i zatwierdź płatności (${approvedRows.length})` : manual?"Zapisz bez rozliczania":"Importuj bez rozliczania płatności"}
               </Button>
             </div>
           )
         }
       >
-        {step === "upload" ? (
+        {step === "upload" && manual ? <ManualTransaction entry={entry} change={setEntry}/> : step === "upload" ? (
           <div className="space-y-4 py-2 text-xs">
-            {selectedCompanyId&&<BankFeed key={selectedCompanyId} companyId={selectedCompanyId} disabled={importing||!!csvContent} receive={content=>{setBankFormat("camt053");setCsvContent(content);toast("info","Pobrano wyciąg","Przejdź do rozpoznawania transakcji.")}}/>}
             <div className="space-y-1.5">
               <Label>Wybierz bank (lub uniwersalny CSV)</Label>
               <Select value={bankFormat} onChange={(e) => setBankFormat(e.target.value)}>
@@ -434,7 +443,6 @@ export default function FinancesPage() {
           </div>
         ) : (
           <div className="space-y-4 py-2 text-xs">
-            {selectedCompanyId&&<BankFeed key={selectedCompanyId} companyId={selectedCompanyId} disabled={importing||!!csvContent} receive={content=>{setBankFormat("camt053");setCsvContent(content);toast("info","Pobrano wyciąg","Przejdź do rozpoznawania transakcji.")}}/>}
             <div className="flex items-center justify-between bg-primary/10 rounded-xl p-3 text-foreground">
               <span>
                 Wykryto operacje: <b>{matchedTransactions.length}</b>. Dopasowano do faktur:{" "}

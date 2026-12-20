@@ -1,3 +1,4 @@
+import { CostIndex,isTrainingDocument } from "@/lib/document-control";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { ApiError, cleanStr } from "@/lib/api";
@@ -14,19 +15,32 @@ export function accountingPeriodKey(companyId: string, month: unknown) {
 
 export async function accountingReadiness(tx: Prisma.TransactionClient, companyId: string, month: string) {
   const [invoices, expenses, workspace, stocktakings] = await Promise.all([
-    tx.invoice.findMany({ where: { sellerCompanyId: companyId, issueDate: { startsWith: `${month}-` } }, select: { id: true, number: true, issuedAt: true, upoXml: true, type: true, status: true, documentStatus: true, isProforma: true, approvalStatus: true, ksefStatus: true, referenceNumber: true, ksefNumber: true, currency: true, totalNet: true, totalVat: true, totalGross: true } }),
-    tx.expense.findMany({ where: { companyId, issueDate: { startsWith: `${month}-` } }, select: { id: true, number: true, workflowStatus: true, ksefRefNumber: true, currency: true, totalNet: true, totalVat: true, totalGross: true } }),
+    tx.invoice.findMany({ where: { sellerCompanyId: companyId, issueDate: { startsWith: `${month}-` } }, select: { id: true, nip:true, issueDate:true, contractorId:true, number: true, issuedAt: true, upoXml: true, type: true, status: true, documentStatus: true, ksef: true, isProforma: true, approvalStatus: true, ksefStatus: true, referenceNumber: true, ksefNumber: true, currency: true, totalNet: true, totalVat: true, totalGross: true } }),
+    tx.expense.findMany({ where: { companyId, issueDate: { startsWith: `${month}-` } }, select: { id: true, number: true, nip:true, contractorName:true,contractorNip:true,issueDate:true,workflowStatus: true, ksefRefNumber: true, currency: true, totalNet: true, totalVat: true, totalGross: true } }),
     tx.accountingWorkspace.findUnique({ where: { id: accountingWorkspaceId(companyId, month) }, select: { items: true } }),
     tx.stocktaking.count({ where: { warehouse: { companyId }, countDate: { startsWith: `${month}-` }, status: { in: ["open", "counting"] } } }),
   ]);
-  const active = invoices.map(i => ({ ...i, documentStatus: effectiveDocumentStatus(i) })).filter(i => !i.isProforma && (i.documentStatus || i.status) !== "cancelled");
+  const active = invoices.filter(i=>!isTrainingDocument(i)).map(i => ({ ...i, documentStatus: effectiveDocumentStatus(i) })).filter(i => !i.isProforma && (i.documentStatus || i.status) !== "cancelled");
   const posted = active.filter(isAccountingInvoice);
   const purchases = posted.filter(i => i.type === "purchase");
   const refs = new Set(purchases.map(i => i.ksefNumber).filter(Boolean));
   const uniqueExpenses = expenses.filter(e => !e.ksefRefNumber || !refs.has(e.ksefRefNumber));
   const costs = [...purchases, ...uniqueExpenses], sales = posted.filter(i => i.type === "sale");
   const currencies = [...new Set([...sales, ...costs].map(i => i.currency))].sort();
+  const suppliers = new Map((purchases.length?await tx.contractor.findMany({
+    where:{companyId,id:{in:[...new Set(purchases.map(p=>p.contractorId))]}},
+    select:{id:true,nip:true,name:true}
+  }):[]).map(c=>[c.id,c]));
+  const seen=new CostIndex<{id:string;party:string;number:string;date:string;reference?:string|null;nip?:string|null}>();
+  const duplicates=[];
+  for(const d of costs){
+    const bill="contractorId" in d;
+    const contact=bill?suppliers.get(d.contractorId):null;
+    const match=seen.add({id:d.id,date:d.issueDate,party:bill?contact?.name||"":d.contractorName,number:d.number,nip:bill?d.nip||contact?.nip:d.contractorNip||d.nip,reference:bill?d.ksefNumber:d.ksefRefNumber});
+    if(match)duplicates.push({id:d.id,label:"Porównaj "+match.number+" i "+d.number,href:bill?"/invoices/"+d.id:"/expenses?expenseId="+d.id});
+  }
   const blockers = {
+    duplicates:duplicates.length,
     drafts: active.filter(i => i.documentStatus === "draft" || i.status === "draft").length,
     ksef: active.filter(i => ["queued", "sending", "verify_needed", "rejected"].includes(i.ksefStatus || "") || i.documentStatus === "ready" || i.documentStatus === "rejected" || (!!i.referenceNumber && !i.ksefNumber)).length,
     upo: active.filter(i => i.ksefStatus === "accepted" && i.ksefNumber && !i.upoXml).length,
@@ -37,6 +51,7 @@ export async function accountingReadiness(tx: Prisma.TransactionClient, companyI
   };
   const invoiceItem = (i: { id: string; number: string }) => ({ id: i.id, label: i.number, href: "/invoices/" + i.id });
   const details = {
+    duplicates:duplicates.slice(0,10),
     drafts: active.filter(i => i.documentStatus === "draft" || i.status === "draft").slice(0, 10).map(invoiceItem),
     ksef: active.filter(i => ["queued", "sending", "verify_needed", "rejected"].includes(i.ksefStatus || "") || ["ready", "rejected"].includes(i.documentStatus || "") || (!!i.referenceNumber && !i.ksefNumber)).slice(0, 10).map(invoiceItem),
     upo: active.filter(i => i.ksefStatus === "accepted" && i.ksefNumber && !i.upoXml).slice(0, 10).map(invoiceItem),

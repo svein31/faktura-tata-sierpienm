@@ -742,7 +742,7 @@ export class KsefClient {
     from: Date,
     to: Date,
     pageOffset = 0,
-    pageSize = 100
+    pageSize = 100, subjectType:"Subject1"|"Subject2"|"Subject3"|"SubjectAuthorized"="Subject2"
   ): Promise<KsefInvoiceQueryResult> {
     if (this.environment === "demo") {
       return {
@@ -766,7 +766,7 @@ export class KsefClient {
           Accept: "application/json",
         },
         body: {
-          subjectType: "Subject2",
+          subjectType,
           dateRange: {
             dateType: "PermanentStorage",
             from: from.toISOString(),

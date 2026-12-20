@@ -47,7 +47,7 @@ export function overviewPipeline(companyId: string, today: string, months: strin
   const draft = { $or: [{ $eq: ["$status", "draft"] }, { $eq: ["$documentStatus", "draft"] }] };
   const overdue = { $and: [{ $eq: ["$type", "sale"] }, { $ne: ["$isProforma", true] }, { $ne: ["$documentStatus", "draft"] }, { $ne: ["$status", "draft"] }, { $ne: ["$status", "paid"] }, { $ne: ["$paymentStatus", "paid"] }, { $gt: ["$dueDate", ""] }, { $lt: ["$dueDate", today] }] };
   return [
-    { $match: { sellerCompanyId: { $oid: companyId }, status: { $ne: "cancelled" }, documentStatus: { $ne: "cancelled" } } },
+    { $match: { sellerCompanyId: { $oid: companyId }, "ksef.environment": { $nin:["demo","test"] }, status: { $ne: "cancelled" }, documentStatus: { $ne: "cancelled" } } },
     ...valued,
     { $facet: {
       counts: [{ $group: { _id: null, rejected: yes(rejected), uncertain: yes(uncertain), overdue: yes(overdue), drafts: yes(draft), offline: yes(offline), missingUpo: yes(missingUpo) } }],

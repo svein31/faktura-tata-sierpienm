@@ -1,52 +1,51 @@
 "use client";
-import { useEffect, useState, useRef } from "react";
-import { Button } from "@/components/ui/button";
-export function BankFeed({
-  companyId,
-  receive,
-  disabled,
-}: {
-  companyId: string;
-  receive: (s: string) => void;
-  disabled: boolean;
-}) {
-  const url = "/api/banking/feed?companyId=" + companyId;
-  const [available, setAvailable] = useState(false),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  const controller = useRef<AbortController | null>(null);
-  useEffect(() => {
-    const c = new AbortController();
-    controller.current = c;
-    fetch(url, { signal: c.signal, cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!c.signal.aborted) setAvailable(!!d?.available);
-      })
-      .catch(() => {});
-    return () => c.abort();
-  }, [url]);
-  async function read() {
-    setError("");
-    setBusy(true);
-    const signal = controller.current?.signal;
-    try {
-      const res = await fetch(url + "&read=1", { signal, cache: "no-store" }),
-        data = await res.json();
-      if (!data.content || !res.ok) throw new Error(data.error || "Źródło nie jest dostępne.");
-      if (!signal?.aborted) receive(data.content);
-    } catch (e) {
-      if (!signal?.aborted) setError(e instanceof Error ? e.message : "Błąd połączenia.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  return available ? (
-    <div className="space-y-2">
-      <Button disabled={busy || disabled} onClick={read} variant="outline">
-        {busy ? "Pobieranie…" : "Pobierz wyciąg z banku"}
-      </Button>
-      {error && <p role="alert">{error}</p>}
+import { Input, Select } from "@/components/ui/input";
+import type { ManualEntry } from "@/lib/banking/manual";
+export function ManualTransaction({ entry, change }: { entry: ManualEntry; change: (e: ManualEntry) => void }) {
+  const field = (k: keyof ManualEntry) => ({
+    value: entry[k],
+    onChange: (e: { target: { value: string } }) => change({ ...entry, [k]: e.target.value }),
+  });
+  return (
+    <div className="grid gap-4 py-3 text-sm sm:grid-cols-2">
+      <label>
+        Rodzaj operacji
+        <Select {...field("direction")}>
+          <option value="in">Wpływ</option>
+          <option value="out">Wydatek</option>
+        </Select>
+      </label>
+      <label>
+        Data księgowania
+        <Input type="date" {...field("date")} />
+      </label>
+      <label>
+        Kwota bez znaku
+        <Input inputMode="decimal" placeholder="0,00" {...field("amount")} />
+      </label>
+      <label>
+        Waluta
+        <Input
+          maxLength={3}
+          value={entry.currency}
+          onChange={(e) => change({ ...entry, currency: e.target.value.toUpperCase() })}
+        />
+      </label>
+      <label className="sm:col-span-2">
+        Tytuł operacji
+        <Input maxLength={200} placeholder="Np. zapłata za FV 12/2026" {...field("title")} />
+      </label>
+      <label>
+        Kontrahent (opcjonalnie)
+        <Input maxLength={200} {...field("name")} />
+      </label>
+      <label>
+        ID operacji z banku (opcjonalnie)
+        <Input maxLength={200} {...field("reference")} />
+      </label>
+      <p className="sm:col-span-2 text-muted-foreground">
+        Przepisz ID z wyciągu, aby ułatwić wykrycie powtórzeń. Nie dodawaj ponownie tej samej operacji z pliku.
+      </p>
     </div>
-  ) : null;
+  );
 }
