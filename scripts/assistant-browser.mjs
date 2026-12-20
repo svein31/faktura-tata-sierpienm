@@ -187,7 +187,10 @@ try {
 
   const companyId = company.id,
     month = date.slice(0, 7);
-  if(process.argv.includes("--ezus")){
+  if(process.argv.includes("--mcp")){
+    const {checkMcp}=await import("./mcp-browser.mjs")
+    await checkMcp({page,errors,api,companyId,owner,other,base,db,buyer,date,context})
+  }else if(process.argv.includes("--ezus")){
     const {checkEzus}=await import("./ezus-browser.mjs")
     await checkEzus({page,errors})
   }else if(process.argv.includes("--filings")){

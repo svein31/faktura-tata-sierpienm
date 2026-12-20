@@ -32,6 +32,7 @@ model User {
   updatedAt           DateTime                @updatedAt
   mfa                 UserMfa?
   sessions            Session[]
+  mcpConnections McpConnection[]
   resetTokens         PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
   manualEmailDeliveries ManualEmailDelivery[]
@@ -2016,4 +2017,32 @@ model IncomeWorksheet {
   editorId String @db.ObjectId
   payload Json
   updatedAt DateTime @updatedAt
+}
+
+// One account-authorised client. Credentials are opaque, stored only as digests.
+// The primary key is used for all remote lookups (no new unique index required).
+model McpConnection {
+  id String @id @map("_id")
+  userId String @db.ObjectId
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId String @db.ObjectId
+  companies String[]
+  client String
+  resource String
+  provider String
+  redirect String
+  challenge String
+  drafts Boolean
+  codeHash String?
+  codeUntil DateTime
+  accessHash String?
+  accessUntil DateTime?
+  refreshHash String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  lastUsed DateTime?
+  proposals Json
+  revision Int @default(0)
+
+  @@index([userId])
 }

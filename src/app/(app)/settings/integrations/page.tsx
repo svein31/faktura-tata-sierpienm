@@ -1,4 +1,5 @@
 "use client";
+import Connections from "@/components/mcp/connections";
 import { useEffect, useRef, useState } from "react";
 import { useAppStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ export default function IntegrationsPage() {
     } catch(e) { setError(e instanceof Error ? e.message : "Błąd"); } finally {setBusy(false);}
   }
   return <div className="space-y-4"><PageHeader title="API i webhooki" description="API z zakresami dostępu dla wybranej firmy. Zarządzanie dostępne dla właściciela." />
+    {companyId&&<Connections companyId={companyId} key={companyId}/>}
     {error && <p role="alert">{error}</p>}{secret && <div className="rounded border p-3"><p>Skopiuj sekret — jest wyświetlany tylko raz.</p><code className="break-all">{secret}</code><Button onClick={() => setSecret("")}>Ukryj</Button></div>}
     {data&&<div className="grid gap-3 sm:grid-cols-2">
       <a className="surface-card space-y-1 p-4" href="/ksef"><h2 className="font-semibold">KSeF · skonfiguruj odbiór ↗</h2><p className="text-sm">Wybierz firmę, sprawdź środowisko i ustal harmonogram.</p></a>

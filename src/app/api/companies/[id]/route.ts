@@ -171,6 +171,7 @@ export async function DELETE(_req: Request, { params }: Ctx) {
     await prisma.$transaction(async (tx) => {
       await recordAuditLog({ client: tx, companyId: existing.id, userId: user.id, userName: user.name, userEmail: user.email,
         action: "company_deleted", entityType: "company", entityId: existing.id, details: { companyName: existing.companyName, nip: existing.nip } });
+      await tx.mcpConnection.deleteMany({where:{companies:{has:existing.id}}});
       await tx.workspaceCommand.deleteMany({where:{companyId:existing.id,action:{in:["draft.encrypted.v1","flows.v1", "filing.v1"]}}});
       await tx.companyProfile.delete({ where: { id: existing.id } });
 

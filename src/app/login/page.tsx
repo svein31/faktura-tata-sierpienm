@@ -29,7 +29,7 @@ function LoginForm() {
   const expired = searchParams.get("expired");
   const already = searchParams.get("already");
   const rawNext = searchParams.get("next");
-  const nextUrl = rawNext && rawNext !== "/" && !rawNext.startsWith("/login") ? rawNext : "/dashboard";
+  const nextUrl = rawNext && /^\/[a-zA-Z0-9]/.test(rawNext) && !/[\\\u0000-\u001f]/.test(rawNext) && !rawNext.startsWith("/login") ? rawNext : "/dashboard";
 
   React.useEffect(() => {
     if (status === "authenticated" && !expired) {
