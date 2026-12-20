@@ -33,6 +33,12 @@ const nextConfig = {
     { source: "/:path*", headers: securityHeaders },
     { source: "/portal/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }, { key: "X-Robots-Tag", value: "noindex, nofollow" }] },
     ...["reset-password", "verify-email"].map(path => ({ source: `/${path}/:path*`, headers: [{ key: "Referrer-Policy", value: "no-referrer" }] })),
+    ...["/oauth/:path*", "/mcp"].map(source => ({ source, headers: [
+      { key: "Referrer-Policy", value: "no-referrer" },
+      { key: "X-Robots-Tag", value: "noindex, nofollow" },
+      { key: "Cache-Control", value: "private, no-store" },
+      { key: "Netlify-CDN-Cache-Control", value: "private, no-store" },
+    ] })),
     { source: "/api/:path*", headers: [
       { key: "X-Robots-Tag", value: "noindex, nofollow" },
       { key: "Cache-Control", value: "private, no-store" },
