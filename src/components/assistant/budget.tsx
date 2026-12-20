@@ -46,7 +46,7 @@ export function Budget({ companyId, checked }: { companyId: string; checked: str
     <section className="surface-card space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">Wynik na dokumentach · {state.period}</h2>
-        <Link href={"/tax-estimate?month=" + state.period} className="text-sm font-medium text-primary">
+        <Link prefetch={false} href={"/tax-estimate?month=" + state.period} className="text-sm font-medium text-primary">
           Sprawdź składniki ↗
         </Link>
       </div>

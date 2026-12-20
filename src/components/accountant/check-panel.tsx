@@ -55,7 +55,7 @@ export function CheckPanel({
         </summary>
         <div className="max-h-64 divide-y overflow-auto">
           {risks.map((d) => (
-            <Link className="block break-words py-2 text-primary" key={d.id} href={d.href}>
+            <Link prefetch={false} className="block break-words py-2 text-primary" key={d.id} href={d.href}>
               {d.number} · {d.supplier} · {formatMoney(d.amount, d.currency)} ·{" "}
               {d.note || d.review || d.fx || "Sprawdź status"}
             </Link>
@@ -63,10 +63,10 @@ export function CheckPanel({
         </div>
       </details>
       <div className="flex flex-wrap gap-4 text-primary">
-        <Link href="/cost-reviews">Akceptacje</Link>
-        <Link href="/documents">Skrzynka OCR</Link>
-        <Link href={"/jpk?month=" + book.period}>VAT i JPK</Link>
-        <Link href={"/accountant?month=" + book.period}>Zamknięcie i korekty</Link>
+        <Link prefetch={false} href="/cost-reviews">Akceptacje</Link>
+        <Link prefetch={false} href="/documents">Skrzynka OCR</Link>
+        <Link prefetch={false} href={"/jpk?month=" + book.period}>VAT i JPK</Link>
+        <Link prefetch={false} href={"/accountant?month=" + book.period}>Zamknięcie i korekty</Link>
       </div>
       <Planner book={book} />
     </section>
