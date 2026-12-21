@@ -95,7 +95,7 @@ try {
       address: { country: "PL" },
     },
   });
-  const date = process.argv.includes("--filings") ? "2026-09-10" : new Date(Date.now() - 86400000 * 10).toISOString().slice(0, 10);
+  const date = process.argv.includes("--filings") || process.argv.includes("--employment") ? "2026-09-10" : new Date(Date.now() - 86400000 * 10).toISOString().slice(0, 10);
   const portalToken = randomBytes(32).toString("base64url");
   const mailSecret = randomBytes(32).toString("hex");
   env.FP_INBOXES = JSON.stringify({
@@ -187,7 +187,10 @@ try {
 
   const companyId = company.id,
     month = date.slice(0, 7);
-  if(process.argv.includes("--mcp")){
+  if(process.argv.includes("--employment")){
+    const {checkEmployment}=await import("./employment-browser.mjs")
+    await checkEmployment({page,errors,api,companyId,owner,other,db})
+  }else if(process.argv.includes("--mcp")){
     const {checkMcp}=await import("./mcp-browser.mjs")
     await checkMcp({page,errors,api,companyId,owner,other,base,db,buyer,date,context})
   }else if(process.argv.includes("--ezus")){

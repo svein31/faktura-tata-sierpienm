@@ -21,6 +21,7 @@
  *  • art. 103 ust. 1 ustawy o VAT oraz art. 47 ust. 1 pkt 3 u.s.u.s. — terminy.
  */
 
+import type { Adjustment } from "./employment";
 import type { TaxationForm, ZusScheme } from "@/lib/types";
 import {
   HEALTH_RATE,
@@ -79,6 +80,7 @@ export interface TaxCalculationInput {
   previousMonthIncome?: number;
 
   zusScheme: ZusScheme;
+  employment?: Adjustment;
   /** Dobrowolne ubezpieczenie chorobowe. */
   zusSickness: boolean;
   /** Składka na Fundusz Pracy i Fundusz Solidarnościowy. */
@@ -292,7 +294,7 @@ function resolveSocialBase(input: TaxCalculationInput, params: TaxYearParams): n
 }
 
 /** Rozkład składek społecznych od danej podstawy (bez uwzględnienia wakacji składkowych). */
-function computeSocial(input: TaxCalculationInput, params: TaxYearParams, base: number): SocialBreakdown {
+function computeSocial(input: TaxCalculationInput, params: TaxYearParams, base: number, fullBase: number): SocialBreakdown {
   if (base <= 0) {
     return {
       base: 0,
@@ -318,13 +320,9 @@ function computeSocial(input: TaxCalculationInput, params: TaxYearParams, base: 
     : ZUS_RATES.accidentDefault;
   const accident = percentOf(base, accidentRate);
 
-  /**
-   * art. 104 ust. 1 i art. 104b ustawy o promocji zatrudnienia — składki na FP i FS
-   * opłaca się tylko wtedy, gdy podstawa wymiaru jest co najmniej równa minimalnemu
-   * wynagrodzeniu. Przy preferencyjnej podstawie (30 % minimalnego wynagrodzenia)
-   * składka FP/FS nie występuje.
-   */
-  const labourFundDue = input.zusLabourFund && base >= params.minWage;
+  // Test the monthly equivalent (including concurrent compulsory titles), then
+  // charge FP/FS only on the JDG base for the days actually covered.
+  const labourFundDue = input.zusLabourFund && (fullBase >= params.minWage || input.employment?.combinedFund);
   const labourFund = labourFundDue ? percentOf(base, ZUS_RATES.labourFund) : 0;
 
   const insuranceTotal = sumMoney([pension, disability, sickness, accident]);
@@ -378,7 +376,7 @@ function computeHealth(
   if (input.taxationForm === "ryczalt") {
     // art. 81 ust. 2e ustawy o świadczeniach — 3 progi przychodu narastająco
     // liczone od początku ROKU KALENDARZOWEGO.
-    const revenue = Math.max(0, round2(input.revenueYtd - Math.max(0, input.socialPaidYtd ?? 0)));
+    const revenue = input.employment?.flatRevenue ?? Math.max(0, round2(input.revenueYtd - Math.max(0, input.socialPaidYtd ?? 0)));
     const { lowerRevenue, upperRevenue, lowerFactor, middleFactor, upperFactor } =
       HEALTH_RYCZALT_THRESHOLDS;
 
@@ -510,8 +508,18 @@ export function calculateTaxes(input: TaxCalculationInput): TaxCalculationResult
   });
 
   // ── ZUS — składki społeczne ─────────────────────────────────────────────
-  const socialBase = resolveSocialBase(input, params);
-  const nominalSocial = computeSocial(input, params, socialBase);
+  const fullBase = resolveSocialBase(input, params);
+  const job = input.employment;
+  if (job && (job.days !== new Date(Date.UTC(year, month, 0)).getUTCDate() ||
+    !Number.isInteger(job.socialDays) || job.socialDays < 0 || job.socialDays > job.days ||
+    !Number.isFinite(job.flatRevenue) || job.flatRevenue < 0 ||
+    (job.healthExempt && input.taxationForm !== "ryczalt"))) throw new RangeError("Sprawdź dane etatu.");
+  const socialBase = job ? round2(fullBase * job.socialDays / job.days) : fullBase;
+  const nominalSocial = computeSocial(input, params, socialBase, fullBase);
+  if (job && job.socialDays < job.days && fullBase > 0) {
+    steps.push({ label: "Zmniejszenie podstawy społecznych z JDG", formula: job.days+" dni miesiąca − "+(job.days-job.socialDays)+" dni z etatem spełniającym próg = "+job.socialDays+" dni składkowych", value:round2(fullBase-socialBase),legalBasis:"art. 9 ust. 1 i 1a u.s.u.s." });
+    notes.push("Etat spełnia próg w części lub całości miesiąca. Sprawdź daty zgłoszeń ZUS ZWUA, ZZA i ZUA. Zdrowotnej nie dzielimy na dni.");
+  }
 
   const holidayMonth = input.zusHolidayMonth ?? null;
   const zusHolidayApplied =
@@ -537,14 +545,14 @@ export function calculateTaxes(input: TaxCalculationInput): TaxCalculationResult
     );
   }
 
-  if (input.zusScheme === "ulga_na_start") {
+  if (input.zusScheme === "ulga_na_start" && !job?.healthExempt) {
     notes.push(
       "Ulga na start — przez 6 miesięcy nie opłaca się składek społecznych ani FP/FS " +
         "(art. 18 ustawy Prawo przedsiębiorców). Składka zdrowotna jest należna w pełnej wysokości."
     );
   }
 
-  if (socialBase > 0 && input.zusLabourFund && socialBase < params.minWage) {
+  if (socialBase > 0 && input.zusLabourFund && fullBase < params.minWage && !job?.combinedFund) {
     notes.push(
       `Składka FP/FS nie jest należna — podstawa ${round2(socialBase).toFixed(2)} zł jest niższa ` +
         `od minimalnego wynagrodzenia ${params.minWage.toFixed(2)} zł (art. 104 ustawy o promocji zatrudnienia).`
@@ -555,6 +563,7 @@ export function calculateTaxes(input: TaxCalculationInput): TaxCalculationResult
     steps.push({
       label: "Podstawa wymiaru składek społecznych",
       formula:
+        job && job.socialDays < job.days ? fullBase.toFixed(2)+" zł × "+job.socialDays+" / "+job.days+" dni" :
         input.zusScheme === "full"
           ? `60 % × ${params.projectedAverageWage.toFixed(2)} zł (prognozowane przeciętne wynagrodzenie)`
           : input.zusScheme === "preferential"
@@ -603,7 +612,7 @@ export function calculateTaxes(input: TaxCalculationInput): TaxCalculationResult
           ? `${round2(socialBase).toFixed(2)} zł × 2,45 %`
           : "nie dotyczy (podstawa niższa od minimalnego wynagrodzenia lub wyłączone)",
       value: social.labourFund,
-      legalBasis: "art. 104 ustawy o promocji zatrudnienia i instytucjach rynku pracy",
+      legalBasis: "Fundusz Pracy i Fundusz Solidarnościowy",
     });
   }
 
@@ -617,6 +626,12 @@ export function calculateTaxes(input: TaxCalculationInput): TaxCalculationResult
   // ── ZUS — składka zdrowotna ─────────────────────────────────────────────
   const healthMinBase = resolveHealthMinBase(year, month, params);
   const health = computeHealth(input, params, healthMinBase);
+  if (job?.healthExempt) {
+    health.amount = 0;
+    health.description = "Ryczałt i etat · zwolnienie z opłacania składki, bez wyrejestrowania";
+    health.legalBasis = "art. 82 ust. 9b ustawy o świadczeniach";
+    notes.push("Zwolnienie dotyczy zapłaty. Nadal wymagane jest rozliczenie w ZUS.");
+  }
 
   steps.push({
     label: "Składka zdrowotna",

@@ -64,6 +64,13 @@ if (require.main === module) {
     for (const scheme of Object.keys(draTitles)) {
       const { o, dra } = fixture(mode, scheme);
       write("kedu-" + scheme + "-" + mode, draXml(o, dra));
+      if (scheme !== "ulga_na_start") {
+        const { employmentSnapshot } = require("../src/lib/tax/employment");
+        const jobs = [{ from: "2026-03-01", to: "2026-03-31", gross: 6000, basis: 6000 }];
+        o.book.period = "2026-03";
+        o.book.employment = employmentSnapshot({ jobs, payroll: [] }, o.book.period, 1, true);
+        write("kedu-etat-" + scheme + "-" + mode, draXml(o, dra));
+      }
     }
     for (const rate of mode === "ryczalt" ? [3, 5.5, 8.5, 10, 12, 12.5, 14, 15, 17] : [8.5]) {
       const { o, annual } = fixture(mode, "full", rate);

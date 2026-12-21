@@ -1,3 +1,4 @@
+import { employmentSnapshot,validateHistory,type History } from "@/lib/tax/employment";
 import { costApproval } from "@/lib/document-control";
 import {register} from "@/lib/tax/cross-check";
 import {validWork} from "@/lib/tax/income";
@@ -217,6 +218,14 @@ export async function GET(req: Request) {
       const sum=(sale:boolean)=>source.filter(d=>d.sale===sale).reduce((a,d)=>a+Math.round(d.pln!*100),0);
       return json({period,sales:sum(true),costs:sum(false),excluded:monthRows.length-source.length,scans,review:source.filter(d=>d.review).length});
     }
+    if(!registry&&mode!=="cit"){
+      const doc=await prisma.employmentHistory.findUnique({where:{companyId:company.id}});
+      const history=doc?.payload??{jobs:[],payroll:[]};
+      if(doc&&(doc.ownerId!==company.userId||doc.payload===null||validateHistory(history)))
+        throw new ApiError(409,"Sprawdź historię zatrudnienia właściciela.");
+      const owner=company.userId===user.id&&access.membership.role==="owner";
+      book.employment=employmentSnapshot(history as History,period,doc?.revision??0,owner);
+    }
     if(!registry&&mode!=="cit"&&q.get("view")==="book"){
       const rows=await prisma.incomeWorksheet.findMany({where:{companyId,id:{in:["PKPIR","EWP"].map(k=>[companyId,year,k].join(":"))}},select:{id:true,revision:true,payload:true}});
       book.registers={};
@@ -232,6 +241,8 @@ export async function GET(req: Request) {
       mode: mode as Scenario["mode"],
       scheme: scheme as Scenario["scheme"],
       customBase: value("customBase"),
+      resumedSickness:q.get("resumedSickness")==="yes"?true:q.get("resumedSickness")==="no"?false:undefined,
+      combinedFund:q.get("combinedFund")==="yes"?true:q.get("combinedFund")==="no"?false:undefined,
       cit: value("citRate", 19),
       rate: value("ryczaltRate", 8.5),
       loss: value("loss"),

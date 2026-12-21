@@ -1,4 +1,5 @@
 "use client";
+import {EmploymentPanel} from "@/components/accountant/employment-panel";
 import {CheckPanel} from "@/components/accountant/check-panel";
 import {IncomeRegister} from "@/components/accountant/income-register";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -231,11 +232,14 @@ function Estimate() {
   const [period, setPeriod] = useState("");
   const [current, setCurrent] = useState("");
   const dirty = useRef(false);
+  const editingJob = useRef(false);
+  const [basis,setBasis]=useState<{company:string;scheme:Scenario["scheme"]}|null>(null);
   const closed = adjacentPeriod(current, -1);
   const prev = adjacentPeriod(period, -1);
   const next = adjacentPeriod(period, 1);
   function allowReset() {
-    if (dirty.current && !window.confirm("Zmiana wyczyści dane wpisane w tym widoku. Kontynuować?")) return false;
+    if ((dirty.current || editingJob.current) && !window.confirm("Zmiana wyczyści niezapisane dane z widoku. Zapisana historia etatu pozostanie. Kontynuować?")) return false;
+    editingJob.current = false;
     dirty.current = false;
     return true;
   }
@@ -247,6 +251,7 @@ function Estimate() {
     const q = new URLSearchParams(location.search);
     const requested = q.get("month") || "";
     dirty.current = false;
+    editingJob.current = false;
     setCurrent(warsawDate().slice(0, 7));
     setPeriod(requested || warsawDate().slice(0, 7));
     let tax=q.get("mode");
@@ -301,9 +306,11 @@ function Estimate() {
       ) : !isForecastPeriod(period) ? (
         <p role="alert">Wybierz miesiąc z lat {EARLIEST_PARAMS_YEAR}–{LATEST_PARAMS_YEAR}.</p>
       ) : (
-        <div className="min-w-0 space-y-4" onChangeCapture={() => { dirty.current = true; }}>
+        <div className="min-w-0 space-y-4" onChangeCapture={(event) => { if(!(event.target as Element).closest("#etat fieldset")) dirty.current = true; }}>
           <Report
-            markEdited={() => { dirty.current = true; }}
+            scheme={basis?.company===companyId?basis.scheme:"full"}
+            keepScheme={scheme=>setBasis({company:companyId,scheme})}
+            markEdited={(editing) => { if(editing===undefined)dirty.current = true; else editingJob.current=editing; }}
             key={companyId + period + (mode === "cit" ? "cit" : "jdg")}
             companyId={companyId}
             period={period}
@@ -315,11 +322,11 @@ function Estimate() {
   );
 }
 
-function Report({ companyId, period, mode, markEdited }: { markEdited: () => void; companyId: string; period: string; mode: Scenario["mode"] }) {
+function Report({ companyId, period, mode, markEdited,scheme,keepScheme }: { scheme: Scenario["scheme"];keepScheme:(value:Scenario["scheme"])=>void;markEdited: (editing?:boolean) => void; companyId: string; period: string; mode: Scenario["mode"] }) {
   const [book, setBook] = useState<Book | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
-  const [settings, setSettings] = useState(defaults);
+  const [settings, setSettings] = useState(()=>({...defaults(),scheme}));
   const [confirmation, setConfirmation] = useState("");
   const docsRef = useRef<HTMLDetailsElement>(null);
   const [filter, setFilter] = useState("cost");
@@ -329,15 +336,18 @@ function Report({ companyId, period, mode, markEdited }: { markEdited: () => voi
   const s = useMemo(() => ({ ...settings, mode }), [settings, mode]);
   const data = useMemo(() => (book ? statement(book, s) : null), [book, s]);
   const change = (patch: Partial<Scenario>) => {
-    markEdited();
+    if(patch.scheme)keepScheme(patch.scheme);
+    markEdited(patch.editingJob);
     setConfirmation("");
     setSettings((prev) => ({ ...prev, ...patch }));
   };
   function refresh() {
+    if(settings.editingJob && !window.confirm("Odświeżenie wyczyści niezapisane zmiany etatu. Kontynuować?"))return;
+    markEdited(false);
     setBook(null);
     setError("");
     setConfirmation("");
-    setSettings(prev => ({ ...prev, overrides: {} }));
+    setSettings(prev => ({ ...prev, overrides: {}, editingJob:false, resumedSickness:undefined,combinedFund:undefined }));
     setRevision((n) => n + 1);
   }
   useEffect(() => {
@@ -396,6 +406,11 @@ function Report({ companyId, period, mode, markEdited }: { markEdited: () => voi
           ))}
         </div>
       )}
+      {!cit && book.employment && <EmploymentPanel job={book.employment} companyId={companyId} min={sheet.params.minWage} s={s} data={data} change={change}
+        finish={employment=>{
+          setBook(current=>current?{...current,employment}:current);
+          change({editingJob:false,resumedSickness:undefined,combinedFund:undefined});
+        }} />}
       <Card id="tax-settings" tabIndex={-1} className="scroll-mt-24 space-y-4 p-4">
         <h2 className="text-base font-semibold">Założenia prognozy</h2>
         <div className={grid}>
@@ -412,11 +427,11 @@ function Report({ companyId, period, mode, markEdited }: { markEdited: () => voi
               Wariant ZUS
               <Select
                 value={s.scheme}
-                onChange={(e) => change({ scheme: e.target.value as Scenario["scheme"], holiday: false })}
+                onChange={(e) => change({ scheme: e.target.value as Scenario["scheme"], holiday: false, combinedFund:undefined,resumedSickness:undefined })}
               >
                 <option value="full">Pełny ZUS</option>
                 <option value="preferential">Preferencyjny</option>
-                <option value="ulga_na_start">Ulga na start / tylko zdrowotna</option>
+                <option value="ulga_na_start">Ulga na start (bez społecznych)</option>
                 <option value="maly_zus_plus">Mały ZUS Plus</option>
                 <option value="none">Bez społecznych i zdrowotnej</option>
               </Select>
@@ -476,7 +491,7 @@ function Report({ companyId, period, mode, markEdited }: { markEdited: () => voi
           />
           {!cit && insured && (
             <>
-              <Check label="Dobrowolne chorobowe" value={s.sickness} set={(sickness) => change({ sickness })} />
+              {(!data.regain || book.employment?.split) && (!book.employment || book.employment.covered<book.employment.days) && <Check label={book.employment?.split?"Dobrowolne chorobowe przed przerwą":"Dobrowolne chorobowe"} value={s.sickness} set={(sickness) => change({ sickness })} />}
               <Check
                 label="Fundusz Pracy i FS, gdy podstawa osiąga minimum"
                 value={s.fund}

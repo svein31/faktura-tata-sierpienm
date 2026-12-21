@@ -1,8 +1,13 @@
 import { checked, amount, line, header, xml, type FilingInputs } from "./filing-data";
 import { round2, sumMoney } from "./money";
+export const exemptDraNotice =
+  "Zwolnienie ze składki zdrowotnej wymaga wykazania podstawy i zerowej składki. Rozlicz je w ePłatniku.";
 export type DraUser = { regon: string; pesel: string; shortName: string; title: string };
 export const draTitles = { full: "051000", preferential: "057000", ulga_na_start: "054000" };
-export function draBlock(period: string, s: FilingInputs["scenario"]) {
+export function draBlock(period: string, s: FilingInputs["scenario"], job?: FilingInputs["book"]["employment"]) {
+  if (s.editingJob) return "Zakończ edycję historii etatu.";
+  if (job?.employed && (job.employed !== job.days || job.multiple))
+    return "Zmiana w trakcie miesiąca lub kilka okresów etatu. Sprawdź prognozę i przygotuj deklarację w ePłatniku.";
   if (!period.startsWith("2026-")) return "Obsługiwane są rozliczenia miesięczne z 2026 r.";
   if (period === "2026-04")
     return "Rozliczenie kwietnia może wymagać rocznego rozliczenia składki zdrowotnej w bloku XII. Przygotuj je w ePłatniku.";
@@ -32,9 +37,10 @@ function identifiers(user: DraUser, birth: string) {
 }
 export function draXml(o: FilingInputs, user: DraUser) {
   const { book, scenario: s, today } = o;
-  const block = draBlock(book.period, s);
+  const block = draBlock(book.period, s, book.employment);
   if (block) throw Error(block);
   const { nip, first, last, birth, data, r } = checked(o);
+  if (data.exemptMonths.includes(book.period)) throw Error(exemptDraNotice);
   identifiers(user, birth);
   const title = draTitles[s.scheme as keyof typeof draTitles];
   if (user.title.replaceAll(" ", "") !== title)
@@ -69,7 +75,7 @@ export function draXml(o: FilingInputs, user: DraUser) {
   const healthFields =
     s.mode === "ryczalt"
       ? p(12, "true") +
-        p(13, amount(Math.max(0, round2(r.revenueYtd - data.socialPaid)))) +
+        p(13, amount(data.healthRevenue ?? Math.max(0, round2(r.revenueYtd - data.socialPaid)))) +
         p(16, amount(hb)) +
         p(17, amount(health))
       : s.mode === "skala"
