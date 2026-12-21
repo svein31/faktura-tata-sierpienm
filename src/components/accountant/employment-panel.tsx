@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BriefcaseBusiness, Plus, Check } from "lucide-react";
 import { Input, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -63,6 +63,15 @@ function Decision({
 }
 export function EmploymentPanel({ companyId, job, min, s, data, change, finish }: Props) {
   const { period, history, revision } = job;
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (location.hash !== "#etat" && new URLSearchParams(location.search).get("section") !== "etat") return;
+    const frame = requestAnimationFrame(() => {
+      panel.current?.focus({ preventScroll: true });
+      panel.current?.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const [jobs, setJobs] = useState<ReturnType<typeof blank>[]>([]);
   const [pay, setPay] = useState<
     Record<string, { actual: string; revenue: string; partial: Payroll["partial"]; terms: string }>
@@ -154,6 +163,8 @@ export function EmploymentPanel({ companyId, job, min, s, data, change, finish }
   return (
     <section
       id="etat"
+      ref={panel}
+      tabIndex={-1}
       className="min-w-0 scroll-mt-24 space-y-3 rounded-xl border bg-card p-4"
       aria-labelledby="jobTitle"
     >

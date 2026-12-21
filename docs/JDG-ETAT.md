@@ -1,6 +1,6 @@
 # JDG i umowa o pracę
 
-W [prognozie PIT, ZUS i CIT](https://fakturaprosto.pl/tax-estimate#etat) wybierz firmę, miesiąc i formę opodatkowania JDG. Rozliczenie dotyczy działalności prowadzonej przez cały miesiąc. Dla tej funkcji zakładamy jeden etat w danym dniu i zwykłe obowiązkowe ubezpieczenia społeczne, bez dobrowolnego pozostania w społecznych z JDG podczas zbiegu.
+W [prognozie PIT, ZUS i CIT](https://fakturaprosto.pl/tax-estimate?section=etat) wybierz firmę, miesiąc i formę opodatkowania JDG. Rozliczenie dotyczy działalności prowadzonej przez cały miesiąc. Dla tej funkcji zakładamy jeden etat w danym dniu i zwykłe obowiązkowe ubezpieczenia społeczne, bez dobrowolnego pozostania w społecznych z JDG podczas zbiegu.
 
 ## Pierwsze ustawienie
 

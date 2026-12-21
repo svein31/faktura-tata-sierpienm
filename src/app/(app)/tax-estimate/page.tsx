@@ -1,4 +1,5 @@
 "use client";
+import { taxDestination } from "@/lib/tax/navigation";
 import {EmploymentPanel} from "@/components/accountant/employment-panel";
 import {CheckPanel} from "@/components/accountant/check-panel";
 import {IncomeRegister} from "@/components/accountant/income-register";
@@ -243,8 +244,18 @@ function Estimate() {
     dirty.current = false;
     return true;
   }
+  // Keep the visible period on refresh. Only the month and form go into the
+  // address, never the entered amounts or dates of employment.
+  function rememberView(month: string, form: Scenario["mode"]) {
+    if (!isForecastPeriod(month)) return;
+    const params = new URLSearchParams({ month, mode: form });
+    window.history.replaceState(null, "", taxDestination(params));
+  }
   function selectPeriod(target: string | null) {
-    if (target !== null && target !== period && allowReset()) setPeriod(target);
+    if (target !== null && target !== period && allowReset()) {
+      setPeriod(target);
+      rememberView(target, mode);
+    }
   }
   const [mode, setMode] = useState<Scenario["mode"]>("skala");
   useEffect(() => {
@@ -281,7 +292,10 @@ function Estimate() {
           Opodatkowanie
           <Select value={mode} onChange={(e) => {
             const target = e.target.value as Scenario["mode"];
-            if (((mode === "cit") === (target === "cit") && (mode === "ryczalt") === (target === "ryczalt")) || allowReset()) setMode(target);
+            if (((mode === "cit") === (target === "cit") && (mode === "ryczalt") === (target === "ryczalt")) || allowReset()) {
+              setMode(target);
+              rememberView(period, target);
+            }
           }}>
             <option value="skala">JDG — skala</option>
             <option value="liniowy">JDG — liniowy 19%</option>

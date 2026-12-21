@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
 
 // Called only by the disposable loopback MongoDB/Next.js harness.
-export async function checkEmployment({ page, errors, api, companyId, owner, other, db }) {
+export async function checkEmployment({ page, errors, api, companyId, owner, other, db, password }) {
   const pagePath = "/tax-estimate?month=2026-11";
   const path = "/api/tax-estimate/employment";
   const report = "/api/tax-estimate?companyId=" + companyId + "&month=2026-11";
@@ -14,7 +14,32 @@ export async function checkEmployment({ page, errors, api, companyId, owner, oth
   const panel = page.locator("#etat"),
     button = (name) => panel.getByRole("button", { name });
   await page.setViewportSize({ width: 320, height: 820 });
-  await page.goto(pagePath);
+  const dest = pagePath + "&mode=skala&section=etat";
+  const context = page.context();
+  await context.clearCookies({ name: "auth_session" });
+  await page.goto(dest + "&gross=6100");
+  const loginUrl = new URL(page.url());
+  assert.equal(loginUrl.pathname, "/login");
+  assert.equal(loginUrl.searchParams.get("next"), dest);
+  assert.ok(!loginUrl.href.includes("6100"));
+  await context.addCookies([{ name: "auth_session", value: "expired", url: loginUrl.origin }]);
+  await page.goto(dest);
+  await expect(page).toHaveURL((url) => url.pathname === "/login" && url.searchParams.get("next") === dest);
+  await page.locator("#email").fill(owner.email);
+  await page.locator("#password").fill(password);
+  await page.locator("form button[type=submit]").click();
+  await expect(page.locator("#tax-period")).toHaveValue("2026-11");
+  await expect(panel).toBeInViewport();
+  await expect(panel).toBeFocused();
+  await page.getByRole("button", { name: "Poprzedni miesiąc", exact: true }).click();
+  await expect(page.locator("#tax-period")).toHaveValue("2026-10");
+  await page.reload();
+  await expect(page.locator("#tax-period")).toHaveValue("2026-10");
+  await page.getByRole("button", { name: "Następny miesiąc", exact: true }).click();
+  await expect(page.locator("#tax-period")).toHaveValue("2026-11");
+  await page.getByRole("button", { name: "JDG i umowa o pracę", exact: true }).click();
+  await expect(panel).toBeInViewport();
+  console.log("PASS signed-out and expired session, login, restored month on reload and direct job shortcut");
   await button("Dodaj etat").click();
   await panel.getByLabel("Od dnia").fill(job.from);
   await panel.getByLabel(/Gwarantowane brutto/).fill("6100,00");

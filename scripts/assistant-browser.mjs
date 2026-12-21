@@ -189,7 +189,7 @@ try {
     month = date.slice(0, 7);
   if(process.argv.includes("--employment")){
     const {checkEmployment}=await import("./employment-browser.mjs")
-    await checkEmployment({page,errors,api,companyId,owner,other,db})
+    await checkEmployment({page,errors,api,companyId,owner,other,db,password})
   }else if(process.argv.includes("--mcp")){
     const {checkMcp}=await import("./mcp-browser.mjs")
     await checkMcp({page,errors,api,companyId,owner,other,base,db,buyer,date,context})
