@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
-  ArrowDown, ArrowUpRight, Calculator, ChevronDown, FileCheck2, Files, ListChecks,
+  ArrowDown, ArrowUpRight, BriefcaseBusiness, Calculator, ChevronDown, FileCheck2, Files, ListChecks,
   ScanLine, SlidersHorizontal, Wallet, WalletCards,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -76,6 +76,7 @@ export function TaxOverview({ book, data, mode, onDocuments }: {
   const tasks: [string, typeof Files, string][] = [
     ["Ustawienia prognozy", SlidersHorizontal, "tax-settings"],
     ...(!cit ? [
+      ["JDG i umowa o pracę", BriefcaseBusiness, "etat"],
       ["Sprawdź wpłaty ZUS", WalletCards, "tax-paid"],
       ["Przejdź do deklaracji", FileCheck2, "tax-forms"],
     ] as [string, typeof Files, string][] : []),

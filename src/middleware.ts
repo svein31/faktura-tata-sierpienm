@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { taxDestination } from "@/lib/tax/navigation";
 import { isUnsafeCrossOrigin } from "@/lib/csrf";
 
 export const COOKIE_NAMES = [
@@ -78,12 +79,22 @@ export function middleware(request: NextRequest) {
   if (!token && !isPublicPath && isAppPath) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
-    // Keep the read-only destination on login, without forwarding arbitrary parameters.
-    const preview = pathname === "/tax-estimate" && request.nextUrl.searchParams.get("ezus") === "podglad";
-    loginUrl.searchParams.set("next", preview ? "/tax-estimate?ezus=podglad" : pathname);
+    if (pathname === "/tax-estimate") {
+      const next = taxDestination(request.nextUrl.searchParams);
+      loginUrl.search = "";
+      loginUrl.searchParams.set("next", next);
+    } else {
+      loginUrl.searchParams.set("next", pathname);
+    }
     return NextResponse.redirect(loginUrl);
   }
 
+  if (token && pathname === "/tax-estimate") {
+    // When the cookie has expired the server layout will require login.
+    const headers = new Headers(request.headers);
+    headers.set("x-fp-tax-return", taxDestination(request.nextUrl.searchParams));
+    return NextResponse.next({ request: { headers } });
+  }
   return NextResponse.next();
 }
 
