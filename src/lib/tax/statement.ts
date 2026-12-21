@@ -1,3 +1,4 @@
+import { employmentPlan, type Employment } from "./employment";
 import { unusualAmounts } from "./review";
 import type { TaxationForm, ZusScheme } from "../types";
 import { calculateTaxes } from "./calculator";
@@ -8,6 +9,9 @@ import type { RateSheet } from "./zus-public";
 import { round2, roundToZloty, sumMoney } from "./money";
 
 export type Scenario = {
+  resumedSickness?: boolean;
+  combinedFund?: boolean;
+  editingJob?: boolean;
   mode: TaxationForm | "cit";
   scheme: ZusScheme;
   rate: number;
@@ -47,7 +51,8 @@ export function defaults(): Scenario {
 }
 export const rates = [2, 3, 5.5, 8.5, 10, 12, 12.5, 14, 15, 17];
 export type Book = {
-  registers?:Partial<Record<"PKPIR"|"EWP",import("./cross-check").Register>>;
+  employment?: Employment;
+  registers?: Partial<Record<"PKPIR" | "EWP", import("./cross-check").Register>>;
   nip?: string;
   period: string;
   company: string;
@@ -151,7 +156,36 @@ export function statement(book: Book, s: Scenario) {
   vatBalance = round2(vatBalance);
   const revenueNet = last.sales,
     costsNet = last.costs;
+  const job = cit ? undefined : book.employment;
+  const plan = employmentPlan(job, months, flat);
+  const insured = s.scheme !== "none" && s.scheme !== "ulga_na_start";
+  const manualFund =
+    !!job?.employed &&
+    insured &&
+    s.fund &&
+    job.covered < job.days &&
+    ((s.scheme === "maly_zus_plus" && s.customBase < sheet.params.minWage) ||
+      (s.scheme === "preferential" && (job.multiple || (job.employed < job.days && job.covered === 0))));
+  const regain = !!job?.resumed && insured;
+  const blockers = [...plan.issues];
+  if (plan.exempt.length && (missing || review || conflicts || pending || book.scans))
+    blockers.push("Przed zastosowaniem zwolnienia ze zdrowotnej uzgodnij dokumenty i skany.");
+  if (s.editingJob) blockers.push("Zapisz lub anuluj zmiany etatu, aby zobaczyć aktualne kwoty.");
+  if (job && job.period !== period) blockers.push("Odśwież historię zatrudnienia dla tego miesiąca.");
+  if (job?.employed && s.scheme === "none")
+    blockers.push("Wskaż właściwy wariant JDG sprzed zbiegu tytułów. Etat nie oznacza braku ubezpieczeń.");
+  if (job?.employed && s.holiday)
+    blockers.push("Wakacje składkowe łącznie z etatem wymagają weryfikacji w ePłatniku.");
+  if (manualFund && s.combinedFund === undefined) blockers.push("Potwierdź próg FP i FS dla kilku podstaw.");
+  if (regain && job?.split && s.resumedSickness !== undefined && s.resumedSickness !== s.sickness)
+    blockers.push("Chorobowe zmieniło się w obrębie miesiąca. Zweryfikuj odrębne okresy w ePłatniku.");
+  if (regain && s.resumedSickness === undefined)
+    blockers.push("Po przerwie potwierdź ponowne zgłoszenie do chorobowego albo jego brak.");
   const base = {
+    manualFund,
+    regain,
+    exemptMonths: plan.exempt,
+    healthRevenue: plan.adjustment?.flatRevenue,
     revenueNet,
     costsNet,
     revenueYtd,
@@ -170,7 +204,7 @@ export function statement(book: Book, s: Scenario) {
     const income = roundToZloty(Math.max(0, revenueYtd - costsYtd - s.loss));
     const tax = roundToZloty((income * s.cit) / 100),
       incomeTax = Math.max(0, tax - s.advances);
-    issues.push(...unusualAmounts(revenueYtd,incomeTax,0,0,vatBalance,s.advances));
+    issues.push(...unusualAmounts(revenueYtd, incomeTax, 0, 0, vatBalance, s.advances));
     return {
       ...base,
       incomeTax,
@@ -185,11 +219,34 @@ export function statement(book: Book, s: Scenario) {
       warnings: ["Klasyczny CIT. Zweryfikuj prawo do stawki 9% i wyodrębnij zyski kapitałowe."],
     };
   }
-  if (flat && s.scheme !== "none" && sheet.params.enterpriseAverageWageQ4 == null) {
-    issues.unshift("Brakuje zweryfikowanej podstawy GUS za IV kwartał " + (year - 1) +
-      " r. dla zdrowotnej na ryczałcie. Do jej uzupełnienia pokazujemy tylko dane z dokumentów.");
+  if (blockers.length) {
+    issues.unshift(...blockers);
     return {
-      ...base, result: null, incomeTax: null, social: null, health: null, total: null, steps: [], warnings: [],
+      ...base,
+      result: null,
+      incomeTax: null,
+      social: null,
+      health: null,
+      total: null,
+      steps: [],
+      warnings: [],
+    };
+  }
+  if (flat && s.scheme !== "none" && sheet.params.enterpriseAverageWageQ4 == null) {
+    issues.unshift(
+      "Brakuje zweryfikowanej podstawy GUS za IV kwartał " +
+        (year - 1) +
+        " r. dla zdrowotnej na ryczałcie. Do jej uzupełnienia pokazujemy tylko dane z dokumentów.",
+    );
+    return {
+      ...base,
+      result: null,
+      incomeTax: null,
+      social: null,
+      health: null,
+      total: null,
+      steps: [],
+      warnings: [],
     };
   }
   const result = calculateTaxes({
@@ -206,7 +263,11 @@ export function statement(book: Book, s: Scenario) {
     previousMonthIncome,
     zusScheme: s.scheme,
     zusCustomSocialBase: s.customBase,
-    zusSickness: s.sickness,
+    employment: plan.adjustment && {
+      ...plan.adjustment,
+      combinedFund: manualFund ? !!s.combinedFund : s.scheme === "preferential" && plan.adjustment.combinedFund,
+    },
+    zusSickness: regain ? !!s.resumedSickness : s.sickness,
     zusLabourFund: s.fund,
     zusAccidentRate: s.accident,
     zusHolidayMonth: s.holiday ? month : null,
@@ -219,7 +280,16 @@ export function statement(book: Book, s: Scenario) {
     vatDue: Math.max(0, vatBalance),
     deferSmallAdvance: s.defer,
   });
-  issues.push(...unusualAmounts(revenueYtd,result.pitAdvanceRounded,result.zusSocialTotal,result.zusHealth,vatBalance,s.advances));
+  issues.push(
+    ...unusualAmounts(
+      revenueYtd,
+      result.pitAdvanceRounded,
+      result.zusSocialTotal,
+      result.zusHealth,
+      vatBalance,
+      s.advances,
+    ),
+  );
   return {
     ...base,
     result,
@@ -229,6 +299,16 @@ export function statement(book: Book, s: Scenario) {
     total: result.totalDue,
     warnings: [
       ...(flat ? ["Jedna stawka ryczałtu. Koszty są informacyjne i nie obniżają podatku."] : []),
+      ...(job?.yearHasJob
+        ? ["PIT obejmuje wyłącznie działalność. Nie doliczamy wynagrodzeń, składek ani zaliczek z etatu."]
+        : []),
+      ...(plan.exempt.length
+        ? [
+            "W progu zdrowotnej pominięto przychody i wpłaty społeczne z miesięcy zwolnienia (" +
+              plan.exempt.join(", ") +
+              ").",
+          ]
+        : []),
       ...result.notes,
     ],
     steps: result.steps,

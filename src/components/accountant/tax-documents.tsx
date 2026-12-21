@@ -10,7 +10,8 @@ import { formatMoney } from "@/lib/format";
 import { statement, type Book, type Scenario } from "@/lib/tax/statement";
 import {differences} from "@/lib/tax/cross-check";
 import {compareDra} from "@/lib/tax/review";
-import { draBlock, draTitles, draXml } from "@/lib/tax/dra";
+import { annualJobWarning } from "@/lib/tax/employment";
+import { exemptDraNotice, draBlock, draTitles, draXml } from "@/lib/tax/dra";
 import { annualXml, pitForms } from "@/lib/tax/pit-annual";
 
 type Props = { book: Book; scenario: Scenario; companyId: string };
@@ -21,7 +22,7 @@ const money = (n: number) => formatMoney(n, "PLN");
 const zus = "https://www.zus.pl/ezus/logowanie?jezyk=pl";
 const office = "https://www.podatki.gov.pl/twoj-e-pit/";
 const snapshot = (b: Book) =>
-  JSON.stringify([b.company, b.nip, b.period, b.entries, b.scans,b.registers, b.sheet.status, b.sheet.params]);
+  JSON.stringify([b.company, b.nip, b.period, b.entries, b.scans,b.registers,b.employment?.revision, b.sheet.status, b.sheet.params]);
 function Field({
   label,
   name,
@@ -112,6 +113,7 @@ function DocumentForm({ book, scenario: s, companyId, pit }: { pit: boolean } & 
   const saved=book.registers?.[flat?"EWP":"PKPIR"];
   const conflict=saved&&differences(saved,data,s).issues.length;
   const block =
+    (pit&&s.mode==="skala"&&book.employment?.yearHasJob?annualJobWarning:"") ||
     (conflict?"Uzgodnij ewidencję z prognozą i odśwież dane przed pobraniem XML.":"") ||
     (period.startsWith("2027-") && "Prognoza na 2027 r. Eksport XML " + name + " za ten rok jest niedostępny.") ||
     (pit
@@ -120,7 +122,7 @@ function DocumentForm({ book, scenario: s, companyId, pit }: { pit: boolean } & 
         : s.loss || (flat && s.rate === 2)
           ? "Ten wariant rozlicz w serwisie MF."
           : ""
-      : draBlock(period, s)) ||
+      : draBlock(period, s,book.employment) || (data.exemptMonths.includes(period) && exemptDraNotice)) ||
     (period >= today.slice(0, 7)
       ? pit
         ? "Podgląd za 2026 r. Eksport XML będzie dostępny po zakończeniu roku."
@@ -238,6 +240,7 @@ function DocumentForm({ book, scenario: s, companyId, pit }: { pit: boolean } & 
             (flat ? "Jedna stawka dla całej działalności." : "Składki społeczne odliczane poza kosztami.")
           : "Pierwsza deklaracja (01) za pełny miesiąc, tylko za siebie. Sprawdź chorobowe, fundusze, stopę wypadkową oraz podstawę zdrowotnej. Pracowników, zasiłki, przerwy i korekty rozlicz w ePłatniku."}
       </p>
+      {!pit&&book.employment?.employed ? <p className="rounded-lg border p-3">Etat nie zmienia automatycznie kodu tytułu JDG. Sprawdź kod ze zgłoszenia i okresy w eZUS. {title && "Kod dla wybranego wariantu bez emerytury i niepełnosprawności to "+title+"."}</p> : null}
       {difference && <p role="status" className="rounded-lg border p-3 text-finance-warning">Porównanie z ePłatnikiem · {difference}. Wyjaśnij różnice przed pobraniem XML.</p>}
       {block ? (
         <p role="status" className="rounded-lg border p-3">
@@ -374,7 +377,7 @@ export function TaxDocuments(props: Props) {
           JPK VAT <ArrowUpRight size={16} />
         </Link>
       </div>
-      {tab && <DocumentForm key={tab + JSON.stringify(props.scenario)} {...props} pit={tab === "PIT roczny"} />}
+      {tab && <DocumentForm key={tab + props.book.employment?.revision + JSON.stringify(props.scenario)} {...props} pit={tab === "PIT roczny"} />}
       <details>
         <summary className="cursor-pointer font-medium">Podpisane dokumenty i potwierdzenia MF</summary>
         <div className="mt-3 space-y-2">

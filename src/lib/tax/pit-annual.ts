@@ -1,3 +1,4 @@
+import { annualJobWarning } from "./employment";
 import offices from "../jpk-office-codes.json";
 import { amount, checked, header, line, xml, type FilingInputs } from "./filing-data";
 import { pitScaleTax } from "./calculator";
@@ -119,6 +120,7 @@ function flatFields(
 }
 export function annualXml(o: FilingInputs, a: AnnualFields) {
   const { scenario: s, book } = o;
+  if (s.mode==="skala"&&book.employment?.yearHasJob)throw Error(annualJobWarning);
   if (book.period !== "2026-12") throw Error("Roczne zeznanie wymaga pełnego roku. Wybierz grudzień 2026.");
   if (s.loss !== 0 || s.mode === "cit")
     throw Error("Dla innego źródła lub straty z lat ubiegłych skorzystaj z pełnego formularza MF.");

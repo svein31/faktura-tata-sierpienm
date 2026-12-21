@@ -347,6 +347,7 @@ model Product {
 }
 
 model CompanyProfile {
+  employmentHistory EmploymentHistory?
   id             String    @id @default(auto()) @map("_id") @db.ObjectId
   userId         String    @db.ObjectId
   user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -2045,4 +2046,15 @@ model McpConnection {
   revision Int @default(0)
 
   @@index([userId])
+}
+
+// Separate from company payloads and shared company settings. One versioned
+// record per company, addressed by the existing MongoDB primary key.
+model EmploymentHistory {
+  companyId String @id @map("_id") @db.ObjectId
+  company CompanyProfile @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  ownerId String @db.ObjectId
+  revision Int
+  payload Json
+  updatedAt DateTime @updatedAt
 }

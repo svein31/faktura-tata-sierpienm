@@ -101,7 +101,7 @@ export function TaxOverview({ book, data, mode, onDocuments }: {
               {total === null ? "Brak pełnej prognozy" : blocked ? "Suma częściowa" : "Prognozowana suma"} za {book.period}
             </h2>
             <p className="break-words text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
-              {total === null ? "Brak podstawy GUS" : money(total)}
+              {total === null ? (data.issues[0]?.includes("GUS")?"Brak podstawy GUS":"Uzupełnij dane") : money(total)}
             </p>
             <p className={muted}>{total === null ? "Sprawdź komunikat poniżej." : "Suma uwzględnia tylko dodatnie saldo VAT."}</p>
             {blocked && total !== null && <p className="font-medium text-finance-warning">
